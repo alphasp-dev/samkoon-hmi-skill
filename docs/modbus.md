@@ -59,7 +59,14 @@ int v;
 if (get_bit((Addr){ 'Y', 0 }, &v)) { /* v is the PLC's Y0 */ } else { /* unknown: draw dashes */ }
 if (get_word(100, &v, 1)) { /* D100 as a signed 16-bit value */ }
 put_value((Addr){ 'M', 100 }, 1);                          /* queue a write, returns at once */
+hold_bit((Addr){ 'M', 101 }, 1);                           /* a push-and-hold button: finger down */
+hold_bit((Addr){ 'M', 101 }, 0);                           /* finger up, wherever it is by then */
 ```
+
+**Use `hold_bit()` for every push-and-hold (momentary) button**, never two `put_value()` calls:
+its 0 is sent until the PLC confirms it, also after a lost link. If nothing else writes that
+address, name it in `setup()` too: `plc_momentary(list, count)` sends each one a 0 at the first
+contact, which settles a button that was held when the program was killed or the power went.
 
 `get_bit()` / `get_word()` return 0 when the last read of that address failed. Show that
 (the examples draw `----`); never show a stale value as if it were live.
@@ -74,6 +81,14 @@ The UI thread never waits for the PLC. A second thread owns the link:
 - **Timeouts**: 300 ms for a serial reply, 500 ms for a TCP reply.
 - **A write is sent up to 3 times** if its reply is lost. FC05/FC06 write the same value
   again, so a repeat is harmless. A PLC exception reply is not repeated.
+- **A write older than 2 s is dropped**, not sent (`PLC_WRITE_AGE_MS`; a connect in progress can
+  add 1 s): a START pressed while the link is down does not start the machine when it comes
+  back. The log says `write M100 = 1 dropped, 2.9 s old`.
+- **The 0 of a push-and-hold button is the exception**: it stays owed until the PLC confirms it,
+  through any number of reconnects. The log says `M101: the 0 arrived 4.7 s after it was due`.
+- **A closed TCP link discards what the PLC had not acknowledged** (`SO_LINGER` 0). After a plain
+  `close()` Linux goes on sending it for a few seconds: on the bench a bit turned itself on 1 s
+  after a short cut, though the program had already given that write up.
 - **TCP reconnects**: a lost or malformed reply closes the socket and the next exchange
   reconnects at once. A failed connect waits 1 s before the next attempt. Exchanges skipped
   during that second count as neither sent nor failed (`MB_NOLINK`); a write waits for the
@@ -107,8 +122,14 @@ A Samkoon FAs PLC on the same switch as an SK-102QS-G, over Modbus TCP:
   network restarts, every 30 minutes ([architecture.md](architecture.md) → The network
   restarts every 30 minutes). A PC reading the PLC every 100 ms through one of those
   restarts got all 6,544 answers, none slower than 100 ms.
-- **A write lost in a gap stays lost** after its 3 tries: a momentary button let go during
-  one leaves its bit at 1. Let the PLC clear such a bit by itself.
+- **A push-and-hold button let go during a cut** goes to 0 within about 1 s of the link coming
+  back, and a press more than about 2 s old by then does nothing (`tests/hold-release.json`).
+  In 40 cuts of 0.2 to 3 s at random moments no bit was left on. Until 2026-12-17 the 0 was
+  given up after 3 tries and the bit stayed 1.
+- **While the link is down the PLC keeps the 1.** Nothing on the panel can change that; only the
+  PLC's own program can, for example by clearing such bits when a register the HMI keeps
+  changing stops changing. Until it does, do not let a push-and-hold button move anything that
+  is dangerous when it keeps running.
 - While SamSoar2022 downloaded a program into it, the PLC left the network for 12 minutes;
   the HMI kept trying once a second, logged one line a minute, and reconnected by itself.
 - After boot the first connect can fail with "Network unreachable" because the link is not

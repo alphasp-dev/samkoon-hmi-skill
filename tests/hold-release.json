@@ -1,0 +1,42 @@
+{
+  "name": "showcase: a push-and-hold button let go during a cut does not stay on",
+  "note": "INCHING writes M101 = 1 while it is held. The PLC must have M101 free. cutPlc needs the HMI and the PLC on the same LAN segment.",
+  "source": "examples/showcase/showcase.c",
+  "app": "showcase",
+  "plc": { "ip": "192.168.3.200", "port": 2000 },
+  "watch": { "M100": 0, "M101": 0 },
+  "steps": [
+    { "do": "expectLog", "match": "modbus tcp: connected", "withinMs": 5000 },
+    { "do": "wait", "ms": 800 },
+    { "do": "hold", "x": 631, "y": 148, "ms": 2500, "note": "INCHING, no cut" },
+    { "do": "expectPlc", "name": "M101", "value": 1 },
+    { "do": "expectPlc", "name": "M101", "value": 0, "withinMs": 4000 },
+
+    { "do": "hold", "x": 631, "y": 148, "ms": 4000, "note": "INCHING, let go 2 to 3 s into the cut" },
+    { "do": "expectPlc", "name": "M101", "value": 1 },
+    { "do": "cutPlc", "ms": 8000 },
+    { "do": "wait", "ms": 8000 },
+    { "do": "expectPlc", "name": "M101", "value": 0, "withinMs": 2000, "note": "the link is back" },
+    { "do": "keepsPlc", "name": "M101", "value": 0, "forMs": 5000 },
+
+    { "do": "hold", "x": 631, "y": 148, "ms": 9000, "note": "INCHING, held through a whole cut" },
+    { "do": "expectPlc", "name": "M101", "value": 1 },
+    { "do": "cutPlc", "ms": 3000 },
+    { "do": "wait", "ms": 10000 },
+    { "do": "expectPlc", "name": "M101", "value": 0, "withinMs": 2000, "note": "let go after the link came back" },
+
+    { "do": "cutPlc", "ms": 7000 },
+    { "do": "wait", "ms": 1500 },
+    { "do": "tap", "x": 139, "y": 148, "note": "SET M100, pressed during a cut" },
+    { "do": "hold", "x": 631, "y": 148, "ms": 300, "note": "INCHING, pressed during a cut" },
+    { "do": "wait", "ms": 4000 },
+    { "do": "keepsPlc", "name": "M100", "value": 0, "forMs": 5000, "note": "the link comes back in here: an old press must not arrive" },
+    { "do": "keepsPlc", "name": "M101", "value": 0, "forMs": 2000 },
+    { "do": "expectLog", "match": "modbus FC05 addr 30101 = 0 -> ok", "note": "connected again, and M101 settled" }
+  ],
+  "cleanup": [
+    { "do": "tap", "x": 385, "y": 148, "note": "RESET M100" },
+    { "do": "hold", "x": 631, "y": 148, "ms": 200, "note": "INCHING, leaves M101 at 0" },
+    { "do": "wait", "ms": 1500 }
+  ]
+}

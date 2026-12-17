@@ -33,9 +33,11 @@ for the rest of the conversation for that unit; you need not repeat the question
 - **Telnet is root with no password.** Use it only on the user's own unit and network, and never
   make the unit reachable from the internet.
 - **Stop only processes you started**, by name or pid.
-- **Not for a customer's machine.** A button held while the link drops stays on in the PLC, and
-  nothing restarts a program that hangs (`units/sk-102qs-g.md` → Known limits). Never let a button
-  on the screen stand in for an emergency stop.
+- **A push-and-hold button uses `hold_bit()`**, never two `put_value()` calls, and its address goes
+  in `plc_momentary()` when nothing else writes it ([docs/modbus.md](../../../docs/modbus.md)).
+- **Not for a customer's machine.** A button held while the link drops stays on in the PLC until
+  the link is back (`units/sk-102qs-g.md` → Known limits). Never let a button on the screen stand
+  in for an emergency stop.
 - **Backups hold Samkoon's software and the user's project**: keep them on the user's PC, never
   upload or share them.
 

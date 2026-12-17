@@ -53,7 +53,7 @@ Read-SamkoonPlc -Ip 192.168.3.200 -Port 2000 -Name M100       # 1
 Read-SamkoonPlc -Ip 192.168.3.200 -Port 2000 -Name Y0         # 1, if the PLC runs Y0 = M100
 ```
 
-`--tap` and `--drag` take screen pixels, run the unit's calibration backwards and write raw
+`--tap X Y`, `--hold X Y MS` (a long press) and `--drag X1 Y1 X2 Y2` take screen pixels, run the unit's calibration backwards and write raw
 events into `/dev/input/event0`; any kit app binary can inject them, whichever app is
 running. Wait a moment between taps (`sleep 1`): a tap is a press and a release, and the
 app needs a tick to draw.
@@ -69,7 +69,8 @@ While something moves on the screen, the copy can catch a part-drawn frame (a tu
 came out with a broken blade, 2026-12-17; the panel itself was fine). For a clean picture,
 freeze your own program for the copy: `killall -STOP APP`, `Get-HmiScreen`, `killall -CONT APP`.
 Frozen for about 1 s, it misses a reply and the log shows `closed (short reply)` and a
-reconnect; that is the freeze, not a fault.
+reconnect; that is the freeze, not a fault. Keep it under 10 s: the launcher kills a program that
+gives no sign of life for longer ([launcher.md](launcher.md) → When a program hangs).
 
 ## A PLC that goes silent
 
@@ -172,14 +173,18 @@ program of its own, so a test can tap a program that is broken or is not a kit a
 |---|---|---|
 | `tap` | `x`, `y` | `hk_inject` wrote the tap (then 300 ms for the program to draw) |
 | `drag` | `x1`, `y1`, `x2`, `y2` | the same, for a drag |
+| `hold` | `x`, `y`, `ms` | `hk_inject` started a press of that length; the next step runs while it is held |
+| `cutPlc` | `ms` | the HMI's link to the PLC was cut (the wrong-address method above); it comes back by itself after that time, and the next step runs meanwhile. Needs both on one LAN segment |
 | `wait` | `ms` | always |
 | `expectPlc` | `name` (`M100`, `D100`, `Y0`, `X10`: X/Y in octal), `value`, `withinMs` (2000) | the PLC holds the value within the time; read every 200 ms |
+| `keepsPlc` | `name`, `value`, `forMs` | the PLC holds the value at every read for that long |
 | `expectLog` | `match` (a .NET regular expression), `withinMs` (2000) | a line written since the last tap or drag matches |
 | `noLog` | `match` | no line since the program started matches |
 | `screenshot` | `file` (`name.png`) | the screen was saved to the run's folder |
 | `expectPixel` | `x`, `y`, `bgra` (`"d4 ea 5e ff"`), `tolerance` (0), `withinMs` (1000) | every byte is within the tolerance |
 
-`tests/pump.json` is the short one to copy: one page, two buttons.
+`tests/pump.json` is the short one to copy: one page, two buttons. `tests/hold-release.json` is the
+one for a program with push-and-hold buttons: it cuts the link while one is held.
 
 Coordinates are screen pixels, as the program draws them. Take them from the program's
 layout constants, not from a screenshot by eye; a pixel colour is exact where the program

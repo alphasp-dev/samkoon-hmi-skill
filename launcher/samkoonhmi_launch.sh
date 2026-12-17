@@ -15,6 +15,7 @@ APP=showcase                          # a static binary in APP_DIR
 ARGS="--tcp 192.168.3.200:2000"       # its options (./APP --help lists them)
 APP_DIR=/samkoon/custom
 LOG=/tmp/$APP.log                     # in RAM; emptied at a restart once it passes 1 MB
+ALIVE=/tmp/$APP.alive                 # the program's sign of life, in RAM
 VNC_PORT=5900                         # VNC runs only while the file below holds a password
 VNC_PASSWORD_FILE=$APP_DIR/vnc-password
 
@@ -57,11 +58,30 @@ ulimit -c 0
   fi
   sleep 5
 done ) &
+# A program that hangs. The kit's main loop writes "pid count" to ALIVE, a new count every
+# second. Looked at every 5 s: the same count three times running means nothing for 10 s, so
+# the program is killed and the loop below starts it again. A program that never writes the
+# file is not watched. To freeze yours for longer (a debugger, killall -STOP), start it by hand.
+( last= ; same=0
+while true; do
+  sleep 5
+  now=
+  [ -f "$ALIVE" ] && read -r now < "$ALIVE"
+  if [ -n "$now" ] && [ "$now" = "$last" ]; then same=$((same + 1)); else same=0; fi
+  last=$now
+  [ "$same" -lt 2 ] && continue
+  pid=${now%% *}
+  state=$(sed -n 's/^State:[^A-Z]*//p' "/proc/$pid/status" 2>/dev/null)
+  kill -9 "$pid" 2>/dev/null &&
+    echo "launcher: $APP (pid $pid) gave no sign of life for 10 s, state $state: killed" >> "$LOG"
+  last= ; same=0
+done ) &
 # The program, started again 2 s after it exits, so a crash costs 2 s. Backgrounded,
 # because rcS waits for this script before it starts syslogd and netguard.
 # To deploy a new build: push it as APP.new, then  mv APP.new APP; killall APP
 cd "$APP_DIR" && ( while true; do
   [ -f "$LOG" ] && [ "$(wc -c < "$LOG")" -gt 1000000 ] && : > "$LOG"
-  ./"$APP" $ARGS >> "$LOG" 2>&1
+  rm -f "$ALIVE"
+  HK_ALIVE="$ALIVE" ./"$APP" $ARGS >> "$LOG" 2>&1
   sleep 2
 done ) &

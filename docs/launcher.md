@@ -20,6 +20,7 @@ APP=showcase                          # a static binary in APP_DIR
 ARGS="--tcp 192.168.3.200:2000"       # its options
 APP_DIR=/samkoon/custom
 LOG=/tmp/$APP.log                     # in RAM; emptied at a restart once it passes 1 MB
+ALIVE=/tmp/$APP.alive                 # the program's sign of life, in RAM
 VNC_PORT=5900                         # VNC runs only while the file below holds a password
 VNC_PASSWORD_FILE=$APP_DIR/vnc-password
 ```
@@ -41,14 +42,35 @@ What it does, in order, and why:
    `VNC_PASSWORD_FILE` exists and holds a password. With no file it starts nothing, so a
    unit gets remote access only once someone puts a password on it
    ([vnc.md](vnc.md) → Start at boot).
-7. Your program in a loop that starts it again 2 s after it exits (a crash costs 2 s),
+7. **A watch for a program that hangs.** The kit's main loop writes `pid count` to `ALIVE`, a new
+   count every second. The launcher looks every 5 s, and when the count has not changed for 10 s
+   it kills that pid, notes `launcher: showcase (pid 950) gave no sign of life for 10 s, state R
+   (running): killed` in the log, and the loop in step 8 starts the program again.
+8. Your program in a loop that starts it again 2 s after it exits (a crash costs 2 s),
    backgrounded, because `rcS` waits for the launcher before it starts `syslogd` and
    `netguard`. Checked with a program that exits at once and one that crashes:
-   restarts every 2 s at about 1 % CPU, with telnet and the revert still working. A program
-   that **hangs** is not restarted: nothing watches it.
+   restarts every 2 s at about 1 % CPU, with telnet and the revert still working.
 
 `Simulator` is not started, so your program has the framebuffer, the touch device and the
 COM ports to itself.
+
+### When a program hangs
+
+Measured on the SK-102QS-G with a program that never returns from a touch callback: killed 10 to
+11 s after the hang and running again 2 s later (up to 17 s in all, because the launcher looks
+every 5 s). A hang in `setup()` is caught as well, again and again every 15 s, with telnet still
+answering. A showcase frozen for 8 s, and one with both processor cores fully loaded, were left
+alone.
+
+- **The screen shows the old picture until then.** A hung program also goes on talking to the PLC,
+  because that is another thread, so its bits stay as they are. `plc_momentary()` turns off
+  a push-and-hold bit at the restart ([modbus.md](modbus.md)).
+- **Work that keeps a callback busy for more than 10 s** must call `hk_alive()` as it goes, or the
+  launcher takes it for a hang.
+- **A program that never writes the file is not watched**: one that does not use `hk_main()`, or
+  was built with a kit from before 2026-12-17.
+- A program you start by hand is not watched either, so a debugger can stop it for as long as
+  you like.
 
 ## Installing it
 

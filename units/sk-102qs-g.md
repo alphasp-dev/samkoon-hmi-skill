@@ -36,15 +36,16 @@ before you rely on the rest.
 | Buzzer | confirmed by ear, at 3 kHz |
 | Brightness | none found: the backlight is on or off |
 | A PLC that goes silent | every value turns to dashes within 1.6 s, and all are back 0.6 s after it answers again |
-| `tests/pump.json`, `tests/showcase-set-reset.json`, `tests/panel-wake.json` | pass against a Samkoon FAs PLC |
+| `tests/pump.json`, `tests/showcase-set-reset.json`, `tests/panel-wake.json`, `tests/hold-release.json` | pass against a Samkoon FAs PLC |
 | A program that exits or crashes | the launcher starts it again every 2 s |
+| A program that hangs | the launcher kills it 10 to 15 s after the hang and starts it again 2 s later |
+| A button let go while the link is down | its bit goes to 0 within about 1 s of the link coming back; a press more than about 2 s old by then is not sent |
 
 ## Known limits
 
 | What | Result |
 |---|---|
-| A button held while the link drops | the release is lost and the bit stays 1 in the PLC until the button is pressed again. Let the PLC clear it |
-| A program that hangs | nothing restarts it |
+| A button held while the link drops | the bit stays 1 in the PLC until the link is back. Only the PLC's own program can turn it off before that |
 | Modbus RTU | tested against the kit's simulated PLC only (`--sim-plc`), not yet with a PLC on a COM port |
 | Which `ttyS` is which COM port on the back | not mapped |
 | An HMIManager Download on a unit with the launcher override | not tested |

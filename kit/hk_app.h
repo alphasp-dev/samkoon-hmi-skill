@@ -11,6 +11,7 @@
  *   app [PLC options]            run (no PLC options = local memory)
  *   app --probe                  ask every serial port for D0, read-only, and exit
  *   app --tap X Y                write a tap into the touch device (testing) and exit
+ *   app --hold X Y MS            the same, held for MS milliseconds
  *   app --drag X1 Y1 X2 Y2       write a drag into the touch device and exit
  *
  * The loop sleeps in poll() on the touch device until the next tick is due: tick() returns
@@ -21,6 +22,10 @@
  * .screen_off_s switches the backlight off after that many seconds without a touch
  * (hk_panel.h); the app may change it while it runs. The touch that wakes a dark screen stays
  * in this loop.
+ * Under the boot launcher this loop also gives a sign of life once a second. When none comes
+ * for 10 s, because a callback never returned, the launcher kills the program and starts it
+ * again (docs/launcher.md). Work that takes longer than that inside one callback must call
+ * hk_alive() as it goes.
  */
 #ifndef HK_APP_H
 #define HK_APP_H
@@ -64,11 +69,37 @@ HK void hk_viewer_down(int x, int y)
     if (hk_cur->touch.down) hk_cur->touch.down(x, y);
 }
 
+/* The sign of life: "pid count" in the file the launcher names in HK_ALIVE, a new count every
+ * second. A count and not a time, so setting the unit's clock cannot look like a hang. Without
+ * HK_ALIVE (a program started by hand) nothing is written and nobody watches. */
+#define HK_ALIVE_MS 1000
+HK int hk_alive_fd = -1;
+HK void hk_alive(void)
+{
+    static long long last;
+    static unsigned count;
+    char s[32];
+    long long t = now_ms();
+    if (hk_alive_fd < 0 || (count && t - last < HK_ALIVE_MS)) return;
+    last = t;
+    int n = snprintf(s, sizeof s, "%d %u\n", (int)getpid(), ++count);
+    if (pwrite(hk_alive_fd, s, (size_t)n, 0) < 0) { perror("sign of life"); close(hk_alive_fd); hk_alive_fd = -1; }
+}
+HK void hk_alive_open(void)
+{
+    const char *f = getenv("HK_ALIVE");
+    if (!f || !*f) return;
+    hk_alive_fd = open(f, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    if (hk_alive_fd < 0) perror(f);
+    hk_alive();
+}
+
 HK int hk_usage(const HkApp *a)
 {
     fprintf(stderr, "usage: %s [options]\n%s%s"
             "  --probe                ask every serial port for D0 (read-only) and exit\n"
-            "  --tap X Y              inject a tap, --drag X1 Y1 X2 Y2 a drag (testing) and exit\n",
+            "  --tap X Y              inject a tap, --hold X Y MS a long press, --drag X1 Y1 X2 Y2\n"
+            "                         a drag (testing) and exit\n",
             a->name, PLC_USAGE, a->usage ? a->usage : "");
     return 2;
 }
@@ -84,7 +115,7 @@ HK void hk_wrong_screen(const HkApp *a)
     text(24, 52, s, 2, C_S400);
     present_all();
     fprintf(stderr, "%s: the screen is %dx%d, the layout needs %dx%d\n", a->name, W, H, a->w, a->h);
-    for (;;) pause();          /* keep the message up; a launcher loop must not restart us every 2 s */
+    for (;;) { hk_alive(); usleep(500000); }   /* keep the message up; a launcher loop must not restart us */
 }
 
 HK int hk_main(int argc, char **argv, HkApp *a)
@@ -94,7 +125,7 @@ HK int hk_main(int argc, char **argv, HkApp *a)
     signal(SIGPIPE, SIG_IGN);  /* a write to a socket the PLC closed must fail, not kill us */
     hk_name = a->name;
     load_calibration();
-    if (argc > 1 && (!strcmp(argv[1], "--tap") || !strcmp(argv[1], "--drag"))) return touch_inject(argc, argv);
+    if (argc > 1 && hk_is_inject(argv[1])) return touch_inject(argc, argv);
 
     int probe = 0;
     for (int i = 1; i < argc; i++) {
@@ -106,6 +137,7 @@ HK int hk_main(int argc, char **argv, HkApp *a)
     }
     if (probe) return plc_probe();
 
+    hk_alive_open();           /* before the app's own setup, so a hang in there is seen too */
     if (fb_open() < 0 || gfx_init() < 0) return 1;
     if (a->w && (W != a->w || H != a->h)) hk_wrong_screen(a);
     int fd = touch_open(O_RDONLY);
@@ -124,6 +156,7 @@ HK int hk_main(int argc, char **argv, HkApp *a)
     int vfd = -1;
     for (;;) {
         long long t = now_ms();
+        hk_alive();
         if (vfd < 0 && !a->vnc_view_only && t >= vnc_scan) {
             vfd = vnc_input_open();
             vnc_scan = t + HK_VNC_RESCAN_MS;
@@ -131,6 +164,7 @@ HK int hk_main(int argc, char **argv, HkApp *a)
         long long wait = next - t;
         if (vfd < 0 && !a->vnc_view_only && vnc_scan - t < wait) wait = vnc_scan - t;
         wait = pn_poll(wait, a->screen_off_s, t_down || v_down);
+        if (hk_alive_fd >= 0 && wait > HK_ALIVE_MS) wait = HK_ALIVE_MS;
         struct pollfd p[2] = { { fd, POLLIN, 0 }, { vfd, POLLIN, 0 } };
         int r = poll(p, vfd >= 0 ? 2 : 1, wait > 0 ? (int)wait : 0);
         if (r > 0 && (p[0].revents & POLLIN) && touch_read(fd, &finger) < 0) { perror("read " TOUCH_DEV); return 1; }

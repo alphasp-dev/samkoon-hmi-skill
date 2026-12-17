@@ -42,9 +42,12 @@ Import-Module (Join-Path $PSScriptRoot 'ModbusTcp.psm1') -Force
 
 $STEP_FIELDS = @{                    # required fields of each kind of step
     tap         = @('x', 'y')
+    hold        = @('x', 'y', 'ms')
     drag        = @('x1', 'y1', 'x2', 'y2')
+    cutPlc      = @('ms')
     wait        = @('ms')
     expectPlc   = @('name', 'value')
+    keepsPlc    = @('name', 'value', 'forMs')
     expectLog   = @('match')
     noLog       = @('match')
     screenshot  = @('file')
@@ -86,17 +89,20 @@ function Get-TestProblems($test) {
             $missing = @($STEP_FIELDS[$kind] | Where-Object { -not (Test-HasProp $s $_) })
             if ($missing.Count) { $p.Add("${at} ${kind}: missing $($missing -join ', ')"); continue }
             switch -CaseSensitive ($kind) {
-                { $_ -in 'tap', 'drag', 'expectPixel' } {
-                    foreach ($f in @($STEP_FIELDS[$kind] | Where-Object { $_ -ne 'bgra' })) {
+                { $_ -in 'tap', 'hold', 'drag', 'expectPixel' } {
+                    foreach ($f in @($STEP_FIELDS[$kind] | Where-Object { $_ -notin 'bgra', 'ms' })) {
                         if (-not ((Test-IsInt $s.$f) -and $s.$f -ge 0 -and $s.$f -lt 4096)) { $p.Add("${at} ${kind}: $f must be a pixel, 0 or more") }
                     }
                 }
+                { $_ -in 'hold', 'cutPlc' } { if (-not ((Test-IsInt $s.ms) -and $s.ms -ge 100 -and $s.ms -le 60000)) { $p.Add("${at} ${kind}: ms from 100 to 60000") } }
                 'wait' { if (-not ((Test-IsInt $s.ms) -and $s.ms -ge 0 -and $s.ms -le 600000)) { $p.Add("${at} wait: ms from 0 to 600000") } }
-                'expectPlc' {
+                { $_ -in 'expectPlc', 'keepsPlc' } {
                     $usesPlc = $true
-                    $e = Test-PlcName ([string]$s.name); if ($e) { $p.Add("${at} expectPlc: $e") }
-                    if (-not (Test-IsInt $s.value)) { $p.Add("${at} expectPlc: value must be a whole number") }
+                    $e = Test-PlcName ([string]$s.name); if ($e) { $p.Add("${at} ${kind}: $e") }
+                    if (-not (Test-IsInt $s.value)) { $p.Add("${at} ${kind}: value must be a whole number") }
                 }
+                'keepsPlc' { if (-not ((Test-IsInt $s.forMs) -and $s.forMs -ge 200 -and $s.forMs -le 60000)) { $p.Add("${at} keepsPlc: forMs from 200 to 60000") } }
+                'cutPlc' { $usesPlc = $true }
                 { $_ -in 'expectLog', 'noLog' } {
                     try { [void][regex]::new([string]$s.match) } catch { $p.Add("${at} ${kind}: match is not a valid regular expression") }
                 }
@@ -128,6 +134,9 @@ function Get-TestProblems($test) {
 function Format-Step($s) {
     $d = switch -CaseSensitive ([string]$s.do) {
         'tap'         { "tap $($s.x) $($s.y)" }
+        'hold'        { "hold $($s.x) $($s.y) for $($s.ms) ms" }
+        'cutPlc'      { "cut the HMI off from the PLC for $($s.ms) ms" }
+        'keepsPlc'    { "$($s.name) = $($s.value) and stays so for $($s.forMs) ms" }
         'drag'        { "drag $($s.x1) $($s.y1) to $($s.x2) $($s.y2)" }
         'wait'        { "wait $($s.ms) ms" }
         'expectPlc'   { "$($s.name) = $($s.value) within $(Get-Prop $s 'withinMs' 2000) ms" }
@@ -209,6 +218,33 @@ function Invoke-Step($s) {
             $ok = $r.Rc -eq 0; if (-not $ok) { $detail = "hk_inject: $($r.Out)" }
             $script:injected++
             Start-Sleep -Milliseconds 300            # a press and a release; let the program draw
+        }
+        'hold' {                                     # returns at once: the next steps run while it is held
+            $script:mark = Get-LogSize
+            $r = Invoke-HmiRc "{ /tmp/hk_inject --hold $($s.x) $($s.y) $($s.ms) >/dev/null 2>&1 & }"
+            $ok = $r.Rc -eq 0; if (-not $ok) { $detail = "hk_inject: $($r.Out)" }
+            $script:injected++
+        }
+        # A wrong hardware address for the PLC on the HMI: requests and answers go nowhere, as
+        # with a pulled cable, while telnet and the PC's own reads of the PLC go on. The unit
+        # puts it right by itself after the time. Returns at once.
+        'cutPlc' {
+            $script:mark = Get-LogSize
+            $ip = $script:plcIp; $us = [int]$s.ms * 1000
+            $r = Invoke-HmiRc "arp -s $ip 02:00:00:00:00:99 && { (usleep $us; arp -d $ip) >/dev/null 2>&1 & }"
+            $script:wasCut = $true
+            $ok = $r.Rc -eq 0; if (-not $ok) { $detail = "arp: $($r.Out)" }
+        }
+        'keepsPlc' {
+            $want = ConvertTo-PlcWord ([int]$s.value)
+            $sw = [Diagnostics.Stopwatch]::StartNew(); $reads = 0
+            do {
+                try { $v = Read-PlcValue $s.name } catch { $ok = $false; $detail = $_.Exception.Message; break }
+                $reads++
+                if ($v -ne $want) { $ok = $false; $detail = "read $v after $([math]::Round($sw.Elapsed.TotalSeconds, 1)) s"; break }
+                Start-Sleep -Milliseconds 50
+            } while ($sw.ElapsedMilliseconds -lt $s.forMs)
+            if ($ok) { $detail = "$reads reads" }
         }
         'drag' {
             $script:mark = Get-LogSize
@@ -384,6 +420,7 @@ if (-not $r.Match) { Invoke-Hmi $script:h "rm -f $appPath.new" | Out-Null; Stop-
 
 [void](New-Item -ItemType Directory -Force $script:outDir)
 $script:injected = 0
+$script:wasCut = $false
 $exitCode = 0
 $appPid = 0
 try {
@@ -433,6 +470,7 @@ try {
     # Put the original back, whatever happened above.
     try {
         if (-not $script:h -or -not $script:h.Client.Connected) { $script:h = Connect-Hmi $Hmi }
+        if ($script:wasCut) { Invoke-Hmi $script:h "arp -d $($script:plcIp)" | Out-Null }   # a failed run may end inside a cut
         $from = Get-LogSize
         $rs = Invoke-HmiRc "cd $dir && if [ -f $($script:app).harness-orig ]; then mv $($script:app).harness-orig $($script:app) && echo RESTORED; fi; rm -f $($script:app).new; killall $($script:app)"
         $md5 = ((Invoke-Hmi $script:h "md5sum $appPath") -split '\s+')[0]

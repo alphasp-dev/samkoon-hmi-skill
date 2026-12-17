@@ -6,6 +6,11 @@
  *   thread polls the blocks the app asked for (plc_watch) and sends each write the moment it
  *   is queued. Nothing on the UI thread ever waits for the PLC.
  *
+ *   A write is for now or never: one that could not be sent within 2 s of the tap is dropped,
+ *   so a START pressed during a cut does not start the machine when the link comes back. The
+ *   one exception is letting go of a push-and-hold button (hold_bit): its 0 is sent until the
+ *   PLC has confirmed it.
+ *
  * Addresses are Samkoon PLC terms, X / Y / M bits and D words, mapped onto Modbus protocol
  * addresses counted from 0 (the SamSoar2022 Modbus map):
  *
@@ -27,6 +32,8 @@
 #define PLC_TIMEOUT_MS 300       /* answer timeout, serial */
 #define PLC_TCP_TIMEOUT_MS 500   /* answer timeout, TCP: the FAs PLC answered within 150 ms */
 #define PLC_WRITE_TRIES 3        /* a write whose answer is lost is sent again (FC05/FC06 are idempotent) */
+#define PLC_WRITE_AGE_MS 2000    /* no try starts later than this after the tap; a connect may add 1 s */
+#define PLC_MAXHOLD 32           /* push-and-hold addresses (hold_bit, plc_momentary) */
 #define PLC_NBITS 8192           /* M and D held locally: M0-M8191, D0-D8191 */
 #define PLC_MAXBLK 16
 #define PLC_HIST 294             /* reply-time history: 29 s at 100 ms */
@@ -88,12 +95,12 @@ HK int get_word(int n, int *v, int is_signed)
 }
 
 /* ---- writes: UI thread -> comm thread */
-typedef struct { Addr a; int v; } HkWrite;
+typedef struct { Addr a; int v; long long at; } HkWrite;
 HK HkWrite plc_wq[32];
 HK int plc_wq_head, plc_wq_tail, plc_cv_ok;
 HK pthread_cond_t plc_cv;
 
-HK void put_value(Addr a, int v)
+HK void put_value(Addr a, int v)          /* also used by hold_bit() */
 {
     pthread_mutex_lock(&plc_mx);
     if (plc_local) {
@@ -102,7 +109,7 @@ HK void put_value(Addr a, int v)
         else if ((p = plc_bit_slot(a.area, a.n, &ok))) *p = v ? 1 : 0;
         snprintf(plc_st.last, sizeof plc_st.last, "SET %c%d = %d (LOCAL)", a.area, a.n, v);
     } else if ((plc_wq_head + 1) % 32 != plc_wq_tail) {
-        plc_wq[plc_wq_head] = (HkWrite){ a, v };
+        plc_wq[plc_wq_head] = (HkWrite){ a, v, now_ms() };
         plc_wq_head = (plc_wq_head + 1) % 32;
         if (plc_cv_ok) pthread_cond_signal(&plc_cv);
     } else {
@@ -110,6 +117,63 @@ HK void put_value(Addr a, int v)
     }
     pthread_mutex_unlock(&plc_mx);
     printf("write %c%d = %d%s\n", a.area, a.n, v, plc_local ? " (local)" : " (queued)");
+}
+
+/* Push-and-hold buttons. The finger going down is an ordinary write of 1. Letting go is a debt:
+ * the 0 is sent after the writes queued before it, and again after every reconnect, until the
+ * PLC confirms it. Only the debt is kept, never the 1: after a cut the button must be pressed
+ * again. While the link is down the PLC still holds its 1; only the PLC's own program can turn
+ * it off then (docs/modbus.md). */
+typedef struct { Addr a; int owed; unsigned seq; long long at; int tries; } HkHold;
+HK HkHold plc_hold[PLC_MAXHOLD];
+HK int plc_nhold, plc_owed_new;            /* plc_owed_new = wake the comm thread now */
+
+HK HkHold *plc_hold_slot(Addr a)           /* call with plc_mx held; NULL = table full */
+{
+    for (int i = 0; i < plc_nhold; i++)
+        if (plc_hold[i].a.area == a.area && plc_hold[i].a.n == a.n) return &plc_hold[i];
+    if (plc_nhold >= PLC_MAXHOLD) return NULL;
+    plc_hold[plc_nhold] = (HkHold){ .a = a };
+    return &plc_hold[plc_nhold++];
+}
+
+HK int plc_owe_zero(Addr a)
+{
+    pthread_mutex_lock(&plc_mx);
+    HkHold *h = plc_hold_slot(a);
+    if (h) {
+        h->owed = 1; h->seq++; h->at = now_ms(); h->tries = 0;
+        plc_owed_new = 1;
+        if (plc_cv_ok) pthread_cond_signal(&plc_cv);
+    }
+    pthread_mutex_unlock(&plc_mx);
+    return h ? 0 : -1;
+}
+
+/* A push-and-hold button: hold_bit(a, 1) in touch.down, hold_bit(a, 0) in touch.up, wherever
+ * the finger is by then. */
+HK void hold_bit(Addr a, int on)
+{
+    if (plc_local) { put_value(a, on); return; }
+    if (!on) {
+        if (plc_owe_zero(a) == 0) { printf("write %c%d = 0 (let go)\n", a.area, a.n); return; }
+        printf("%s: more than %d push-and-hold addresses\n", hk_name, PLC_MAXHOLD);
+    } else {
+        pthread_mutex_lock(&plc_mx);
+        HkHold *h = plc_hold_slot(a);
+        if (h) h->owed = 0;                         /* pressed again: the coming release settles it */
+        pthread_mutex_unlock(&plc_mx);
+    }
+    put_value(a, on);
+}
+
+/* In setup(), for addresses that only push-and-hold buttons of this program write: each gets a
+ * 0 at the first contact with the PLC. That settles a button which was down when the program
+ * was killed or the HMI lost its power. */
+HK void plc_momentary(const Addr *a, int n)
+{
+    for (int i = 0; i < n; i++)
+        if (plc_owe_zero(a[i]) < 0) printf("%s: more than %d push-and-hold addresses\n", hk_name, PLC_MAXHOLD);
 }
 
 HK int plc_pop_write(HkWrite *w)
@@ -212,6 +276,10 @@ HK long long mb_tcp_retry_at;
 HK void mb_tcp_drop(const char *why)
 {
     if (mb_tcp_fd < 0) return;
+    /* Discard what the PLC has not acknowledged. With a plain close the kernel goes on sending
+     * it for some seconds: a write given up on here then still arrived after a 1.5 s cut. */
+    struct linger discard = { 1, 0 };
+    setsockopt(mb_tcp_fd, SOL_SOCKET, SO_LINGER, &discard, sizeof discard);
     close(mb_tcp_fd);
     mb_tcp_fd = -1;
     mb_tcp_retry_at = 0;
@@ -453,7 +521,7 @@ HK int mb_read(int fd, char area, int start, int cnt)
     return e;
 }
 
-HK int mb_write(int fd, HkWrite w)
+HK int mb_write(int fd, HkWrite w, int quiet)     /* quiet: log only a success */
 {
     uint8_t q[8], r[16];
     int addr = plc_base(w.a.area) + w.a.n;
@@ -468,24 +536,57 @@ HK int mb_write(int fd, HkWrite w)
     pthread_mutex_lock(&plc_mx);
     snprintf(plc_st.last, sizeof plc_st.last, "WRITE %c%d = %d %s", w.a.area, w.a.n, w.v, e > 0 ? "OK" : mb_err(e));
     pthread_mutex_unlock(&plc_mx);
-    printf("modbus FC%02d addr %d = %d -> %s\n", fc, addr, w.v, e > 0 ? "ok" : mb_err(e));
+    if (!quiet || e > 0 || e <= MB_EXC(0)) printf("modbus FC%02d addr %d = %d -> %s\n", fc, addr, w.v, e > 0 ? "ok" : mb_err(e));
     return e;
+}
+
+/* The zeros owed by push-and-hold buttons. What fails stays owed; the first one the PLC does
+ * not answer ends the round, and the next round starts after it. */
+HK void plc_send_owed(int fd)
+{
+    static int from;
+    for (int k = 0, i = from; k < PLC_MAXHOLD; k++, i = (i + 1) % PLC_MAXHOLD) {
+        pthread_mutex_lock(&plc_mx);
+        plc_owed_new = 0;
+        HkHold h = plc_hold[i];
+        int due = i < plc_nhold && h.owed && plc_wq_head == plc_wq_tail;   /* its 1 may still be queued */
+        pthread_mutex_unlock(&plc_mx);
+        if (!due) continue;
+        int e = mb_write(fd, (HkWrite){ h.a, 0, h.at }, h.tries > 0);
+        if (e == MB_NOLINK) return;
+        pthread_mutex_lock(&plc_mx);
+        HkHold *p = &plc_hold[i];
+        if (p->seq == h.seq) {                       /* not let go again meanwhile */
+            p->tries++;
+            if (e > 0 || e <= MB_EXC(0)) p->owed = 0;                /* the PLC answered */
+        }
+        pthread_mutex_unlock(&plc_mx);
+        if (e <= 0 && e > MB_EXC(0)) { from = (i + 1) % PLC_MAXHOLD; return; }
+        if (e > 0 && h.tries) printf("%c%d: the 0 arrived %.1f s after it was due\n", h.a.area, h.a.n, (now_ms() - h.at) / 1000.0);
+    }
 }
 
 HK void plc_send_writes(int fd)
 {
     HkWrite w;
     while (plc_pop_write(&w)) {
-        int e = MB_TIMEOUT;
-        for (int t = 0; t < PLC_WRITE_TRIES && e < 0 && e > -100; t++) {
-            e = mb_write(fd, w);
-            if (e == MB_NOLINK) {          /* nothing was sent: wait for the next connect attempt, */
-                long long wait = mb_tcp_retry_at - now_ms();     /* and it does not use a try */
-                if (wait > 0) usleep((useconds_t)(wait * 1000));
-                t--;
+        for (int t = 0; t < PLC_WRITE_TRIES; ) {
+            long long age = now_ms() - w.at;
+            if (age > PLC_WRITE_AGE_MS) {
+                pthread_mutex_lock(&plc_mx);
+                snprintf(plc_st.last, sizeof plc_st.last, "WRITE %c%d = %d NOT SENT", w.a.area, w.a.n, w.v);
+                pthread_mutex_unlock(&plc_mx);
+                printf("write %c%d = %d dropped, %.1f s old\n", w.a.area, w.a.n, w.v, age / 1000.0);
+                break;
             }
+            int e = mb_write(fd, w, 0);
+            if (e > 0 || e <= MB_EXC(0)) break;      /* the PLC answered */
+            if (e != MB_NOLINK) { t++; continue; }
+            long long wait = mb_tcp_retry_at - now_ms();     /* not sent: wait for the next connect */
+            if (wait > 0) usleep((useconds_t)(wait * 1000)); /* attempt, which does not use a try */
         }
     }
+    plc_send_owed(fd);
 }
 
 /* Writes first, then every watched block; then wait out the period, or less if a write is
@@ -513,7 +614,7 @@ HK void *plc_comm_thread(void *arg)
 
         long long until = t0 + PLC_POLL_MS;
         pthread_mutex_lock(&plc_mx);
-        while (plc_wq_tail == plc_wq_head) {
+        while (plc_wq_tail == plc_wq_head && !plc_owed_new) {
             long long left = until - now_ms();
             if (left <= 0) break;
             struct timespec ts;

@@ -243,6 +243,9 @@ HK void vnc_input_lost(const HkTouch *cb)
 }
 
 /* ---- injection: write a tap or a drag into the touch device (testing without a finger) */
+#define HK_INJECT_USAGE "--tap X Y | --hold X Y MS | --drag X1 Y1 X2 Y2"
+HK int hk_is_inject(const char *opt) { return !strcmp(opt, "--tap") || !strcmp(opt, "--hold") || !strcmp(opt, "--drag"); }
+
 HK int hk_emit(int fd, int type, int code, int value)
 {
     struct input_event e;
@@ -251,11 +254,11 @@ HK int hk_emit(int fd, int type, int code, int value)
     return write(fd, &e, sizeof e) == (ssize_t)sizeof e ? 0 : -1;
 }
 
-/* --tap X Y, or --drag X1 Y1 X2 Y2 (20 steps, 20 ms apart). */
+/* --tap X Y, --hold X Y MS, or --drag X1 Y1 X2 Y2 (20 steps, 20 ms apart). */
 HK int touch_inject(int argc, char **argv)
 {
-    int drag = strcmp(argv[1], "--drag") == 0;
-    if (argc != (drag ? 6 : 4)) { fprintf(stderr, "usage: %s --tap X Y | --drag X1 Y1 X2 Y2\n", hk_name); return 2; }
+    int drag = strcmp(argv[1], "--drag") == 0, hold = strcmp(argv[1], "--hold") == 0;
+    if (argc != (drag ? 6 : hold ? 5 : 4)) { fprintf(stderr, "usage: %s " HK_INJECT_USAGE "\n", hk_name); return 2; }
     int p[4];
     for (int i = 0; i < argc - 2; i++) p[i] = atoi(argv[i + 2]);
     if (!hk_have_cal && fb_open() < 0) return 1;
@@ -273,7 +276,7 @@ HK int touch_inject(int argc, char **argv)
         err |= hk_emit(fd, EV_SYN, SYN_REPORT, 0);
         usleep(20000);
     }
-    usleep(60000);
+    usleep(hold && p[2] > 0 ? (useconds_t)p[2] * 1000 : 60000);
     err |= hk_emit(fd, EV_ABS, ABS_PRESSURE, 0);
     err |= hk_emit(fd, EV_KEY, BTN_TOUCH, 0);
     err |= hk_emit(fd, EV_SYN, SYN_REPORT, 0);

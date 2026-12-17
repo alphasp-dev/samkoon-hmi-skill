@@ -337,7 +337,7 @@ static void controls_down(int x, int y)
         switch (c->mode) {          /* bit buttons act on press, like the stock HMI */
         case B_SET:   put_value(c->wr, 1); break;
         case B_RESET: put_value(c->wr, 0); break;
-        case B_INCH:  put_value(c->wr, 1); break;
+        case B_INCH:  hold_bit(c->wr, 1); break;
         case B_ALT:   put_value(c->wr, valid ? !v : 1); break;
         }
     }
@@ -357,7 +357,7 @@ static void controls_up(int x, int y)
     Ctl *c = &ctl[ctl_active];
     ctl_active = -1;
     c->pressed = 0;
-    if (c->kind == K_BTN && c->mode == B_INCH) put_value(c->wr, 0);   /* released anywhere */
+    if (c->kind == K_BTN && c->mode == B_INCH) hold_bit(c->wr, 0);   /* released anywhere */
     draw_ctl(c);                                     /* unpressed, before the keypad dims it */
     if (c->kind == K_NIN && in_ctl(c, x, y)) {
         kp_ctl = c; kp_buf[0] = '\0'; kp_msg = "";
