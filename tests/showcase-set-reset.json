@@ -1,0 +1,32 @@
+{
+  "name": "showcase: SET and RESET drive M100, its lamp and Y0",
+  "note": "Bench: a Samkoon FAs PLC at 192.168.3.200:2000 running Y0 = M100. Layout from examples/showcase/screen_controls.h, CONTROLS tab (the tab the program starts on).",
+  "source": "examples/showcase/showcase.c",
+  "app": "showcase",
+  "ready": "showcase: ready",
+  "readyTimeoutSec": 20,
+  "plc": { "ip": "192.168.3.200", "port": 2000, "unit": 1 },
+  "watch": { "M100": 0, "M101": null, "M102": null, "D100": null, "D102": null },
+  "steps": [
+    { "do": "expectLog", "match": "modbus tcp: connected", "withinMs": 5000, "note": "the link is up" },
+    { "do": "expectPixel", "x": 62, "y": 292, "bgra": "14 14 0a ff", "tolerance": 8, "withinMs": 2000, "note": "M100 lamp off" },
+    { "do": "screenshot", "file": "before.png" },
+    { "do": "tap", "x": 139, "y": 148, "note": "SET" },
+    { "do": "expectLog", "match": "write M100 = 1" },
+    { "do": "expectLog", "match": "modbus FC05 addr 30100 = 1 -> ok" },
+    { "do": "expectPlc", "name": "M100", "value": 1 },
+    { "do": "expectPlc", "name": "Y0", "value": 1, "note": "the PLC's own rung" },
+    { "do": "expectPixel", "x": 62, "y": 292, "bgra": "d4 ea 5e ff", "tolerance": 8, "withinMs": 1500, "note": "M100 lamp on (C_T300)" },
+    { "do": "expectPixel", "x": 854, "y": 292, "bgra": "d4 ea 5e ff", "tolerance": 8, "withinMs": 1500, "note": "Y0 lamp on" },
+    { "do": "screenshot", "file": "after-set.png" },
+    { "do": "tap", "x": 385, "y": 148, "note": "RESET" },
+    { "do": "expectPlc", "name": "M100", "value": 0 },
+    { "do": "expectPlc", "name": "Y0", "value": 0 },
+    { "do": "expectPixel", "x": 62, "y": 292, "bgra": "14 14 0a ff", "tolerance": 8, "withinMs": 1500, "note": "M100 lamp off" },
+    { "do": "noLog", "match": "-> (?!ok)", "note": "no Modbus write failed" }
+  ],
+  "cleanup": [
+    { "do": "tap", "x": 385, "y": 148, "note": "RESET, in case a step failed after SET" },
+    { "do": "expectPlc", "name": "M100", "value": 0 }
+  ]
+}

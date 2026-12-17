@@ -1,0 +1,122 @@
+# Talking to a PLC: Modbus RTU and TCP
+
+`kit/hk_plc.h` is a Modbus **master** (the HMI asks, the PLC answers) over a COM port (RTU)
+or Ethernet (TCP), with a local copy of the PLC addresses the screen shows.
+
+## Addresses: the Samkoon map, counted from 0
+
+The kit speaks in Samkoon PLC terms and turns them into Modbus **protocol addresses counted
+from 0**, as SamSoar2022's Modbus map and every Samkoon tool do:
+
+| PLC area | Modbus function | Protocol address | Example |
+|---|---|---|---|
+| X (inputs) | FC02 read | `0 + n` | X0 = 0 |
+| Y (outputs) | FC01 read / FC05 write | `10000 + n` | Y0 = 10000 |
+| M (relays) | FC01 read / FC05 write | `30000 + n` | M100 = 30100 |
+| D (16-bit words) | FC03 read / FC06 write | `40000 + n` | D100 = 40100 |
+
+- **Samkoon's 40000 is not the `4xxxx` notation** some other tools use. It is a 0-based
+  offset: D0 is sent as address 40000 (`9C 40`). A master that counts from 1 (Base 1) needs
+  40001 for D0.
+- **X and Y are numbered in octal** on the PLC (X0–X7, X10–X17, no X8 or X9): X10 is n = 8,
+  Y17 is address 10015. In the kit `{ 'Y', 8 }` means Y10.
+- Another PLC brand needs a different `plc_base()`: one function, four numbers.
+
+## Choosing the link
+
+Every kit app takes these options (from `PLC_USAGE`):
+
+```
+--local                no PLC: writes land in local memory (the default)
+--tcp IP[:PORT]        Modbus TCP (port 502 unless given)
+--port DEV             Modbus RTU on a serial port, e.g. /dev/ttyS1
+--baud N  --parity N|E|O  --station N  --rs485
+--sim-plc              a simulated PLC behind a pseudo-terminal (tests the RTU path)
+--probe                ask every serial port for D0, read-only, and exit
+```
+
+- **TCP port: 502 is the Modbus standard, but a Samkoon FAs PLC set up as a TCP slave in
+  SamSoar2022 answered on 2000**, with 502 closed. Give the port: `--tcp 192.168.3.200:2000`.
+  The unit ID is `--station` (default 1).
+- **RTU**: `ttyS1`–`ttyS3` are the COM ports; `ttyS0` is the console, never a PLC. Which
+  `ttyS` is which COM on the back panel is not mapped yet: `--probe` asks all of them.
+  `--rs485` switches on the kernel's RS485 mode (RTS high while sending) for a port whose
+  transceiver needs it; the SSC020A driver accepts it on all three ports. If a wired PLC
+  stays silent, try it before suspecting the wiring.
+- **`--sim-plc`** runs a Modbus RTU slave in a second thread behind a pseudo-terminal, with
+  its own memory and one rung, Y0 = M100 (`plc_sim_logic`). The master's frames and CRCs
+  then cross a real serial link with no hardware on the bench.
+
+## Using it in an app
+
+```c
+static const HkBlock WATCH[] = { { 'M', 100, 3 }, { 'Y', 0, 8 }, { 'D', 100, 3 } };
+
+static int setup(void) { return plc_watch(WATCH, 3); }     /* what to poll */
+
+/* on the UI thread, any time: */
+int v;
+if (get_bit((Addr){ 'Y', 0 }, &v)) { /* v is the PLC's Y0 */ } else { /* unknown: draw dashes */ }
+if (get_word(100, &v, 1)) { /* D100 as a signed 16-bit value */ }
+put_value((Addr){ 'M', 100 }, 1);                          /* queue a write, returns at once */
+```
+
+`get_bit()` / `get_word()` return 0 when the last read of that address failed. Show that
+(the examples draw `----`); never show a stale value as if it were live.
+
+## How the comm thread behaves
+
+The UI thread never waits for the PLC. A second thread owns the link:
+
+- **One cycle every 100 ms** (`PLC_POLL_MS`): send queued writes, then read each watched
+  block, sending any write queued meanwhile between blocks. A write queued during the wait
+  wakes the thread at once, so a tap reaches the PLC without waiting for the cycle.
+- **Timeouts**: 300 ms for a serial reply, 500 ms for a TCP reply.
+- **A write is sent up to 3 times** if its reply is lost. FC05/FC06 write the same value
+  again, so a repeat is harmless. A PLC exception reply is not repeated.
+- **TCP reconnects**: a lost or malformed reply closes the socket and the next exchange
+  reconnects at once. A failed connect waits 1 s before the next attempt. Exchanges skipped
+  during that second count as neither sent nor failed (`MB_NOLINK`); a write waits for the
+  next attempt and the skipped tries do not use up its 3.
+- **Link state** (`plc_link()`): ONLINE after a good exchange, NO ANSWER after 3 failures in
+  a row, CONNECTING before the first answer.
+- **The log** (stdout) stamps each connect, drop and failed connect with the uptime, writes
+  one line a minute while a connect keeps failing, and notes replies slower than 150 ms.
+- `plc_stats()` gives the OK / ERR counts and the last write; `plc_hist()` the slowest reply
+  of each cycle over the last 29 s (the showcase footer draws it).
+
+## What the bench showed
+
+A Samkoon FAs PLC on the same switch as an SK-102QS-G, over Modbus TCP:
+
+- The map holds: what the HMI wrote at 30100 / 40100 / 40102 read back from the PLC at the
+  same addresses, from the HMI and from a PC.
+- The PLC serves a second client while the HMI polls (reads from a PC went through).
+- **It answered within 150 ms or not at all.** For about ten minutes once it sometimes did
+  not answer (5 drops); a lost ENTER on the keypad in one of those gaps is why writes are
+  repeated now.
+- **Most drops are the HMI's own network, not the PLC.** Over 2 h 21 min (2026-12-16) the
+  showcase had 5 errors in 253,498 exchanges: one at boot and one at each of the unit's
+  network restarts, every 30 minutes ([architecture.md](architecture.md) → The network
+  restarts every 30 minutes). A PC reading the PLC every 100 ms through one of those
+  restarts got all 6,544 answers, none slower than 100 ms.
+- **A write lost in a gap stays lost** after its 3 tries: a momentary button let go during
+  one leaves its bit at 1. Let the PLC clear such a bit by itself.
+- While SamSoar2022 downloaded a program into it, the PLC left the network for 12 minutes;
+  the HMI kept trying once a second, logged one line a minute, and reconnected by itself.
+- After boot the first connect can fail with "Network unreachable" because the link is not
+  up yet; the next attempt, 1 s later, connected.
+
+## Checking from the PC
+
+`tools/ModbusTcp.psm1` reads (and only reads) a PLC from the PC, to check what an HMI
+program wrote, independently of the HMI:
+
+```powershell
+Import-Module .\tools\ModbusTcp.psm1
+Read-SamkoonPlc -Ip 192.168.3.200 -Port 2000 -Name M100 -Count 3   # M100..M102
+Read-SamkoonPlc -Ip 192.168.3.200 -Port 2000 -Name Y0 -Count 8     # Y0..Y7 (Y names are octal)
+Read-ModbusTcp -Ip 192.168.3.200 -Port 2000 -Function 3 -Address 40100 -Count 3
+```
+
+It has no write function on purpose.

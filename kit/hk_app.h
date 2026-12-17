@@ -1,0 +1,120 @@
+/*
+ * hk_app.h - main() for an hmikit app: the command line, the screen, the PLC link, the touch
+ * loop. An app fills in an HkApp and calls hk_main():
+ *
+ *   static HkApp app = { .name = "myapp", .w = 1024, .h = 600,
+ *                        .setup = setup, .draw = draw, .tick = tick,
+ *                        .touch = { on_down, on_move, on_up } };
+ *   int main(int argc, char **argv) { return hk_main(argc, argv, &app); }
+ *
+ * Command line (every app gets these):
+ *   app [PLC options]            run (no PLC options = local memory)
+ *   app --probe                  ask every serial port for D0, read-only, and exit
+ *   app --tap X Y                write a tap into the touch device (testing) and exit
+ *   app --drag X1 Y1 X2 Y2       write a drag into the touch device and exit
+ *
+ * The loop sleeps in poll() on the touch device until the next tick is due: tick() returns
+ * how many ms until it wants to run again (16-33 while something moves, 50-100 when idle).
+ * Touch callbacks run between ticks, on the same thread, so no locking is needed in the UI.
+ * A VNC viewer's clicks (when a VNC server runs, docs/vnc.md) reach the same callbacks; set
+ * .vnc_view_only = 1 to let viewers watch without operating.
+ */
+#ifndef HK_APP_H
+#define HK_APP_H
+#include "hk_touch.h"
+#include "hk_plc.h"
+#include "hk_text.h"
+
+typedef struct {
+    const char *name;                                  /* log prefix and usage */
+    int w, h;                                          /* the screen the layout was drawn for; 0 = any */
+    const char *usage;                                 /* extra usage lines, or NULL */
+    int  (*option)(int argc, char **argv, int *i);     /* app options: 1 taken, 0 not mine, -1 bad; may be NULL */
+    int  (*setup)(void);                               /* after the screen opens, before the PLC starts: plc_watch() here */
+    void (*draw)(void);                                /* draw the whole screen */
+    int  (*tick)(void);                                /* returns the ms until the next tick */
+    HkTouch touch;
+    int vnc_view_only;                                 /* 1 = ignore VNC viewers' clicks (they can still watch) */
+} HkApp;
+
+HK int hk_usage(const HkApp *a)
+{
+    fprintf(stderr, "usage: %s [options]\n%s%s"
+            "  --probe                ask every serial port for D0 (read-only) and exit\n"
+            "  --tap X Y              inject a tap, --drag X1 Y1 X2 Y2 a drag (testing) and exit\n",
+            a->name, PLC_USAGE, a->usage ? a->usage : "");
+    return 2;
+}
+
+/* Shown instead of the app when the panel is not the size the layout was drawn for. */
+HK void hk_wrong_screen(const HkApp *a)
+{
+    char s[96];
+    memcpy(px, pageimg, (size_t)W * H * 4);
+    snprintf(s, sizeof s, "%s IS LAID OUT FOR %d X %d", a->name, a->w, a->h);
+    text(24, 24, s, 2, C_TEXT);
+    snprintf(s, sizeof s, "THIS PANEL IS %d X %d", W, H);
+    text(24, 52, s, 2, C_S400);
+    present_all();
+    fprintf(stderr, "%s: the screen is %dx%d, the layout needs %dx%d\n", a->name, W, H, a->w, a->h);
+    for (;;) pause();          /* keep the message up; a launcher loop must not restart us every 2 s */
+}
+
+HK int hk_main(int argc, char **argv, HkApp *a)
+{
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    signal(SIGHUP, SIG_IGN);
+    signal(SIGPIPE, SIG_IGN);  /* a write to a socket the PLC closed must fail, not kill us */
+    hk_name = a->name;
+    load_calibration();
+    if (argc > 1 && (!strcmp(argv[1], "--tap") || !strcmp(argv[1], "--drag"))) return touch_inject(argc, argv);
+
+    int probe = 0;
+    for (int i = 1; i < argc; i++) {
+        int r;
+        if (!strcmp(argv[i], "--probe")) { probe = 1; continue; }
+        if ((r = plc_option(argc, argv, &i)) != 0) { if (r < 0) return hk_usage(a); continue; }
+        if (a->option && (r = a->option(argc, argv, &i)) != 0) { if (r < 0) return hk_usage(a); continue; }
+        return hk_usage(a);
+    }
+    if (probe) return plc_probe();
+
+    if (fb_open() < 0 || gfx_init() < 0) return 1;
+    if (a->w && (W != a->w || H != a->h)) hk_wrong_screen(a);
+    int fd = touch_open(O_RDONLY);
+    if (fd < 0) return 1;
+    if (a->setup && a->setup() < 0) return 1;
+    if (plc_start() < 0) return 1;
+    touch_resync(fd);
+    a->draw();
+    printf("%s: ready\n", a->name);
+
+    long long next = now_ms(), vnc_scan = 0;
+    int vfd = -1;
+    for (;;) {
+        long long t = now_ms();
+        if (vfd < 0 && !a->vnc_view_only && t >= vnc_scan) {
+            vfd = vnc_input_open();
+            vnc_scan = t + HK_VNC_RESCAN_MS;
+        }
+        long long wait = next - t;
+        if (vfd < 0 && !a->vnc_view_only && vnc_scan - t < wait) wait = vnc_scan - t;
+        struct pollfd p[2] = { { fd, POLLIN, 0 }, { vfd, POLLIN, 0 } };
+        int r = poll(p, vfd >= 0 ? 2 : 1, wait > 0 ? (int)wait : 0);
+        if (r > 0 && (p[0].revents & POLLIN) && touch_read(fd, &a->touch) < 0) { perror("read " TOUCH_DEV); return 1; }
+        if (r > 0 && vfd >= 0 && p[1].revents
+            && ((p[1].revents & (POLLERR | POLLHUP | POLLNVAL)) || vnc_input_read(vfd, &a->touch) < 0)) {
+            printf("%s: VNC input closed\n", a->name);
+            close(vfd); vfd = -1;
+            vnc_input_lost(&a->touch);
+            vnc_scan = now_ms() + HK_VNC_RESCAN_MS;
+        }
+        t = now_ms();
+        if (t >= next) {
+            int period = a->tick();
+            next = t + (period > 0 ? period : 1);
+        }
+    }
+}
+
+#endif

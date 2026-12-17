@@ -1,0 +1,109 @@
+---
+name: samkoon-hmi
+description: Run custom C programs on a Samkoon HMI (SigmaStar SSC020A units such as the SK-102QS-G) with this folder - identify a unit, back it up, build with SKTool's bundled compiler, deploy over telnet, boot the program through the launcher override, test with injected taps, screenshots and read-only PLC reads, and revert. Use whenever the task touches a Samkoon HMI's shell, its framebuffer or touch screen, the hmikit headers in kit/, the examples, the launcher, or tools/.
+---
+
+# Working on a Samkoon HMI
+
+The README and `docs/` explain how the units work; read the page for the part you are changing.
+This skill is the order of work and the rules that keep a unit safe.
+
+## The warranty, before anything else
+
+**The HMI's warranty ends the moment this technique is used on it**, even once, and going back to
+SKTool does not bring it back. Before the first command you send to a unit, say this to the user in
+their own language, ask whether this exact unit may lose its warranty, and wait for a clear yes. Do
+not connect, probe or push anything before that. Ask again for every other unit. The user's yes holds
+for the rest of the conversation for that unit; you need not repeat the question.
+
+## Rules
+
+- **Only on a unit the user says may be modified.** Never on a unit that is for sale or runs a
+  machine. If you are not told, ask.
+- **Back up before the first write** to a unit (step 2). Confirm the md5 of every file pulled.
+- **Look before you overwrite or delete** anything on the unit: `ls -l`, `md5sum`, and keep a
+  copy in `/user_data/bak/` with a dated name before replacing a file you did not create.
+- **Never write a PLC output (Y)** from a test, and only write PLC addresses the user has
+  said are free. The examples write M100, M101, M102, D100 and D102 only. Put what a test
+  wrote back afterwards, and confirm with a PC read.
+- **Never kill `watchdog`** once it holds `/dev/watchdog`: the unit may reset.
+- **Never use `/dev/ttyS0`** for a PLC: it is the console.
+- **Keep shell command lines under about 1 KB**: the unit's telnet cuts longer ones, and
+  the tail of the command is silently lost. `Invoke-Hmi` refuses over 900 characters.
+- **Telnet is root with no password.** Use it only on the user's own unit and network, and never
+  make the unit reachable from the internet.
+- **Stop only processes you started**, by name or pid.
+- **Not for a customer's machine.** A button held while the link drops stays on in the PLC, and
+  nothing restarts a program that hangs (`units/sk-102qs-g.md` → Known limits). Never let a button
+  on the screen stand in for an emergency stop.
+- **Backups hold Samkoon's software and the user's project**: keep them on the user's PC, never
+  upload or share them.
+
+## The order of work
+
+Every PowerShell call starts a new session, so import the modules and connect each time:
+
+```powershell
+Import-Module <folder>\tools\SamkoonHmi.psm1; Import-Module <folder>\tools\ModbusTcp.psm1
+$h = Connect-Hmi <ip>; if (-not $h) { 'no answer' }
+```
+
+1. **Identify**, after the yes above. Push `tools/probe.sh` to `/tmp`, run it into `/tmp/probe.txt`,
+   pull it with `Save-HmiFile`. Compare with `units/*.md`. If the verdict is not "build.ps1 as it is",
+   stop and tell the user: the kit is verified on the SSC020A only.
+2. **Back up** ([docs/quick-start.md](../../../docs/quick-start.md)): check free space (`df -k /user_data`,
+   `du -sk /samkoon /user_data`), tar `/user_data` to `/tmp` and `/samkoon` to
+   `/user_data/bak/`, pull both with `Save-HmiFile`, require `Match: True`, delete the `/tmp`
+   copy. Tell the user where the files are on the PC.
+3. **Build** with `.\build.ps1 <path>.c` from this folder. Note the md5 it prints. Fix
+   every `-Wall` warning. A new program goes in `examples/<name>/<name>.c` and starts from
+   `examples/minimal` or `examples/pump`.
+4. **Run by hand first**, from `/tmp` (RAM, gone at reboot): `Push-HmiFile … -Executable`,
+   start it in the background with its log in `/tmp`. If the launcher already runs another
+   kit program, that program and yours fight over the screen: pause it with `kill -STOP`,
+   inject no taps while it is paused (it would act on them when resumed), then `kill -CONT`
+   and make it redraw (switch tabs and back).
+5. **Test** ([docs/testing.md](../../../docs/testing.md)): `--tap X Y` / `--drag` with any
+   kit binary, the app's log, `Get-HmiScreen`, and `Read-SamkoonPlc` from the PC for every
+   write. Look at each screenshot. Test the failure case too: a PLC address where nothing
+   answers must show dashes and NO ANSWER. Once the program boots through the launcher,
+   write the checks as a test file (`tests/pump.json` is a short one to copy) and run
+   `tools/Test-HmiApp.ps1`: it swaps the build in, taps, reads the PLC, and always puts the
+   original back. List every address the test's taps write under `watch`. Exit code 3 means
+   the original was not put back: deal with that before anything else.
+6. **Boot it** ([docs/launcher.md](../../../docs/launcher.md)): program into
+   `/samkoon/custom/`, back up any existing `/samkoon/samkoonhmi_launch.sh`, push the
+   template (LF endings, `-Executable`), `sh -n` it, `Restart-Hmi -Wait`. Allow 70 s before
+   calling a unit unreachable. Check `ps` for `watchdog`, `netRemote` and the program, and the
+   program's log.
+7. **Update a running program**: push `APP.new`, then `mv APP.new APP && killall APP`; the
+   launcher loop restarts it within about 2 s. Compare the md5 on the unit with the build's.
+8. **Revert** when asked: `rm /samkoon/samkoonhmi_launch.sh; reboot` (or copy the backed-up
+   launcher back). Say that the warranty stays ended.
+9. **Record what you learned** about a model in `units/<model>.md`: what was measured, how, and what
+   is still unknown.
+
+## Traps
+
+- Files pushed with `nc` arrive as mode 644: `Permission denied` means `chmod 755` was
+  skipped (`Push-HmiFile -Executable` does it).
+- `running scripts is disabled` on the PC: Windows blocks downloaded scripts. In this folder run
+  `Get-ChildItem -Recurse | Unblock-File`, and once `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+- A running binary cannot be overwritten (`Text file busy`): push under a new name and `mv`.
+- A Samkoon PLC's Modbus TCP slave answered on **port 2000**, not 502 (the kit's default).
+  Pass `--tcp IP:2000`.
+- Samkoon addresses count from 0 (D0 = 40000, not 40001), and **X/Y are octal** (Y10 is
+  the 9th output; there is no Y8).
+- In PowerShell, cast a byte to `[int]` before `-shl 8`, or the high byte is lost.
+  PowerShell variable names are case-insensitive (`$T` and `$t` are one variable), and
+  `$pid` is read-only (it is PowerShell's own process id).
+- Someone may be using the panel while you test: read the app's log for touches you did not
+  inject before you decide a tap misbehaved.
+- After a reboot the first Modbus TCP connect may fail with "Network unreachable" while the
+  link comes up; the next attempt, 1 s later, should connect.
+- The load average reads about 5 on an idle SSC020A unit. Use `top -b -n 1` to judge CPU use.
+- Thai shows as `?` with the default 5 × 7 font (ASCII only). Put `#define HK_SARABUN` before
+  `#include "../../kit/hk.h"`: `text()` then draws Sarabun with Thai, and `ft_text()` takes any size.
+- On a LAN with no internet the unit sets its own network up again about every 30 minutes and every
+  TCP connection drops; the kit reconnects by itself. Do not take a short NO ANSWER on that schedule
+  for a bug in the program.

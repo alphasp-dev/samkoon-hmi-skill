@@ -1,0 +1,101 @@
+# เขียนโปรแกรม HMI Samkoon เองด้วย AI
+
+> [!WARNING]
+> **ประกันของ HMI สิ้นสุดทันทีที่คุณใช้วิธีนี้กับเครื่อง**
+> แม้จะลองแค่ครั้งเดียว และการถอยกลับไปใช้ SKTool ไม่ทำให้ประกันกลับมา
+> ใช้กับเครื่องเดโมหรือเครื่องสำรองของคุณเองเท่านั้น ห้ามใช้กับเครื่องที่รอขายหรือเครื่องที่คุมเครื่องจักรอยู่
+>
+> **The warranty on the HMI ends the moment you use this technique on it.**
+> This holds even if you try it only once, and going back to SKTool does not bring the warranty back.
+> Use your own demo or spare unit only, never one that is for sale or runs a machine.
+
+ชุดเรียนสำหรับคนที่ใช้จอ Samkoon และ SKTool เป็นอยู่แล้ว บอก Claude เป็นภาษาไทยว่าอยากได้จอแบบไหน Claude จะเขียนโปรแกรมภาษา C ส่งขึ้นเครื่อง ถ่ายภาพหน้าจอ และอ่าน PLC มาตรวจให้
+
+ทดสอบแล้วกับรุ่นเดียวคือ **SK-102QS-G** รุ่นอื่นให้เริ่มจากขั้นตรวจรุ่นก่อนเสมอ
+
+## สิ่งที่ต้องมี
+
+- HMI Samkoon เครื่องเดโม ต่อ LAN วงเดียวกับ PC และรู้ IP ของเครื่อง
+- PC Windows ที่ติดตั้ง **SKTool 7.1** แล้ว เพราะใช้ตัวแปลภาษา C ที่มากับ SKTool
+- [Claude Code](https://claude.com/claude-code) กับบัญชี Claude แบบเสียเงิน
+- PLC Samkoon ต่อ LAN หรือ COM (ไม่มีก็เริ่มได้ ด้วยตัวเลือก `--local`)
+
+## เริ่มต้น
+
+1. แตกไฟล์ zip แล้วเปิด PowerShell ในโฟลเดอร์นี้
+2. ไฟล์ที่ดาวน์โหลดมา Windows อาจไม่ให้รันสคริปต์ ปลดล็อกครั้งเดียวด้วย
+
+   ```powershell
+   Get-ChildItem -Recurse | Unblock-File
+   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+   ```
+
+3. เรียก `claude` แล้วพิมพ์
+
+   ```
+   /samkoon-hmi HMI เดโมอยู่ที่ 192.168.3.100 แก้ไขเครื่องนี้ได้ ช่วยตรวจว่าเป็นรุ่นที่รองรับไหม
+   ```
+
+ต้องเปิด Claude Code **ในโฟลเดอร์นี้** เพราะ skill อยู่ที่ `.claude/skills/samkoon-hmi/` และใช้เครื่องมืออื่นในโฟลเดอร์ด้วย ถ้าอยากทำเองทีละคำสั่ง ดู [docs/quick-start.md](docs/quick-start.md)
+
+## ก่อนลงมือ อ่านตรงนี้
+
+- **สำรองข้อมูลก่อนเขียนครั้งแรก** Claude จะพาทำในขั้นที่ 2
+- **telnet ของเครื่องไม่มีรหัสผ่าน** ใครอยู่ในวง LAN เดียวกันก็เข้าได้ ให้ HMI อยู่ในวงที่คุณคุมเอง ห้ามเปิดออกอินเทอร์เน็ต
+- **ตัวอย่างเขียนค่าลง PLC เฉพาะ M100, M101, M102, D100 และ D102** ตรวจก่อนว่าโปรแกรม PLC ของคุณไม่ได้ใช้ address เหล่านี้
+- **ห้ามใช้ปุ่มบนจอแทนปุ่มหยุดฉุกเฉิน** ไม่ว่าจอนั้นเขียนด้วยอะไร
+
+## ข้อจำกัดที่รู้แล้ว
+
+ยังไม่พร้อมสำหรับเครื่องจักรของลูกค้า ใช้เพื่อเรียนรู้และทำเดโม
+
+- **ปุ่มกดค้างอาจค้างจริง** ถ้าสายหลุดตอนนิ้วยังกด บิตใน PLC ค้างเป็น 1 ให้ PLC มีเงื่อนไขตัดเองเสมอ
+- **โปรแกรมค้าง ไม่มีอะไรเปิดใหม่ให้** ตัว launcher เปิดใหม่ให้เฉพาะตอนที่โปรแกรมปิดตัวไป
+- **ไม่มี Alarm, Recipe, Trend และ MQTT** ต้องเขียนเองทั้งหมด
+- **LAN ที่ไม่มีอินเทอร์เน็ต** ตัว HMI ตัดการเชื่อมต่อเองสั้นๆ ทุกประมาณ 30 นาที แล้วต่อกลับเอง
+
+## ถอยกลับไปใช้ SKTool
+
+```sh
+rm /samkoon/samkoonhmi_launch.sh; reboot
+```
+
+โปรเจกต์ SKTool เดิมกลับมาหลังรีบูต เพราะวิธีนี้ไม่ได้แก้ตัวโปรแกรมของ Samkoon **แต่ประกันไม่กลับมา**
+
+## ในโฟลเดอร์นี้มีอะไร
+
+| โฟลเดอร์ | คืออะไร |
+|---|---|
+| `.claude/skills/samkoon-hmi/` | skill ที่บอก Claude เรื่องลำดับงาน ข้อห้าม และกับดักที่เคยเจอ |
+| `examples/` | `minimal` หลอดเดียว เริ่มที่นี่, `pump` หน้าปั๊มเติมน้ำภาษาไทย, `showcase` สามหน้าจอรวมภาพ 3D |
+| `kit/` | hmikit ชุดคำสั่งวาดจอ ข้อความไทย ทัชสกรีน และ Modbus |
+| `tools/` | เครื่องมือบน PC: ส่งไฟล์ ถ่ายภาพหน้าจอ อ่าน PLC (อ่านอย่างเดียว) และรันไฟล์ทดสอบ |
+| `tests/` | ไฟล์ทดสอบตัวอย่าง |
+| `launcher/` | สคริปต์ที่ทำให้โปรแกรมของคุณเปิดเองตอนบูต |
+| `docs/`, `units/` | คู่มือภาษาอังกฤษ และผลทดสอบของรุ่นที่ตรวจแล้ว |
+
+## In English
+
+A kit for running your own full-screen C program on a Samkoon HMI in place of the stock runtime, and a
+Claude Code skill that writes, deploys and tests such programs with you. Open this folder in Claude Code
+and type `/samkoon-hmi`. Verified on the SK-102QS-G only. The steps by hand are in
+[docs/quick-start.md](docs/quick-start.md); how the panel works is in
+[docs/architecture.md](docs/architecture.md).
+
+**The HMI's warranty ends the moment you use this on it.** Everything here is provided as is, for learning,
+at your own risk and with no warranty of any kind.
+
+## ที่มาของไฟล์และสิทธิ์
+
+| ไฟล์ | คืออะไร | สัญญาอนุญาต |
+|---|---|---|
+| `kit/third_party/stb_truetype.h` | ตัววาดฟอนต์ของ Sean Barrett v1.28 | public domain หรือ MIT (ท้ายไฟล์) |
+| `kit/fonts/sarabun*` | ฟอนต์ Sarabun ของ Cadson Demak | SIL Open Font License 1.1 (`kit/fonts/OFL.txt`) |
+| `examples/showcase/img/factonation-logo*` | โลโก้ Factonation | ของ Factonation ให้เปลี่ยนเป็นของคุณเองในจอที่คุณทำ |
+
+ไม่มีไฟล์ซอฟต์แวร์ของ Samkoon อยู่ในชุดนี้ ต้องติดตั้ง SKTool เอง
+
+จัดทำโดย Alpha Spare Parts Co., Ltd. ในชื่อ [Factonation](https://factonation.com) ติดต่อ admin@factonation.com
+
+**Samkoon** is a trademark of Shenzhen Samkoon Technology Co., Ltd. This kit is Factonation's own work; it is
+not Samkoon software and is not endorsed or supported by Samkoon.

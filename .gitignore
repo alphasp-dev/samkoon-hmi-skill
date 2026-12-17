@@ -1,0 +1,26 @@
+# Built programs: build.ps1 writes them next to the source, without an extension
+examples/minimal/minimal
+examples/pump/pump
+examples/showcase/showcase
+tools/inject/hk_inject
+*.new
+*.o
+*.elf
+
+# Test runs
+tests/out/
+
+# Backups and anything pulled off a unit: they hold Samkoon's runtime and your project.
+# Never share them.
+backup/
+backups/
+*.tar
+*.tar.gz
+*.shm
+*.raw
+
+# Screenshots and probe output
+*.png
+probe*.txt
+*.log
+!examples/*/img/*.png

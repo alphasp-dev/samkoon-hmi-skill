@@ -1,0 +1,8 @@
+{
+  "name": "hmikit-font",
+  "private": true,
+  "description": "Generates kit/fonts/*.h: a TrueType font as a C array plus its Thai mark positions, shaped by HarfBuzz",
+  "type": "module",
+  "scripts": { "build": "node make-font.mjs" },
+  "dependencies": { "harfbuzzjs": "1.6.4" }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "pump: START and STOP drive M100, Y0 follows",
+  "note": "Needs a PLC running Y0 = M100, and a launcher with APP=pump. To try it on a unit whose launcher boots another program, put that program's name in app: the harness swaps the pump page in under that name and puts the original back (its last line then says there was no 'pump: ready' after the restore, because the original prints its own).",
+  "source": "examples/pump/pump.c",
+  "app": "pump",
+  "ready": "pump: ready",
+  "plc": { "ip": "192.168.3.200", "port": 2000 },
+  "watch": { "M100": 0, "D100": null },
+  "steps": [
+    { "do": "expectLog", "match": "modbus tcp: connected", "withinMs": 5000 },
+    { "do": "wait", "ms": 800 },
+    { "do": "screenshot", "file": "stopped.png" },
+    { "do": "tap", "x": 845, "y": 388, "note": "START" },
+    { "do": "expectLog", "match": "write M100 = 1" },
+    { "do": "expectPlc", "name": "M100", "value": 1 },
+    { "do": "expectPlc", "name": "Y0", "value": 1, "note": "the PLC's own rung" },
+    { "do": "screenshot", "file": "running.png" },
+    { "do": "tap", "x": 845, "y": 504, "note": "STOP" },
+    { "do": "expectPlc", "name": "M100", "value": 0 },
+    { "do": "expectPlc", "name": "Y0", "value": 0 },
+    { "do": "noLog", "match": "-> (?!ok)", "note": "no Modbus write failed" }
+  ],
+  "cleanup": [
+    { "do": "tap", "x": 845, "y": 504, "note": "STOP, in case a step failed after START" },
+    { "do": "expectPlc", "name": "M100", "value": 0 }
+  ]
+}
