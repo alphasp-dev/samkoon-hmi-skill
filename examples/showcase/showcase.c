@@ -7,6 +7,7 @@
  *   3D        a servo motor rendered by the CPU, turned by dragging
  *
  * PLC addresses (Samkoon map): writes M100 M101 M102 D100 D102 only; reads those and Y0-Y7.
+ * D500 counts up twice a second: the PLC can watch it to see that this panel is there.
  * The demo expects the PLC to run Y0 = M100 (one rung: LD M100 / OUT Y0); without a PLC,
  * --sim-plc runs that rung in a simulated PLC.
  *
@@ -58,6 +59,7 @@ static void show(int i)
 static int setup(void)
 {
     if (plc_watch(WATCH, (int)(sizeof WATCH / sizeof WATCH[0])) < 0) return -1;
+    plc_heartbeat(500);        /* the rungs that use it: docs/modbus.md */
     for (int i = 0; i < NSCREEN; i++)
         if (SCREENS[i]->setup && SCREENS[i]->setup() < 0) { fprintf(stderr, "showcase: %s setup failed\n", SCREENS[i]->tab); return -1; }
     return 0;

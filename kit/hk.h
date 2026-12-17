@@ -8,9 +8,15 @@
  *   hk_touch.h    the touch panel and its calibration, VNC viewers' clicks; tap / drag injection for tests
  *   hk_panel.h    the screen off when idle, the buzzer
  *   hk_plc.h      Modbus RTU / TCP master, the local copy of PLC addresses, a simulated PLC
+ *   hk_gateway.h  the panel as a gateway between the PLC and MQTT, set up in gateway.json;
+ *                 hk_mqtt.h (the MQTT client) and hk_json.h belong to it
  *   hk_process.h  gauge, pipes with flow, pump, valve, tank
  *   hk_3d.h       a software 3D renderer (meshes, depth buffer, Gouraud shading)
  *   hk_app.h      hk_main(): the command line, the screen, the PLC, the touch loop
+ *
+ * Include these two yourself, after this file, in an app that uses them:
+ *   hk_usb.h      a USB stick: is one in, write a file to it
+ *   hk_datalog.h  log PLC values in RAM and write them as CSV
  *
  * Build with build.ps1 (static, SKTool's ARM compiler). See docs/graphics.md for the API.
  */

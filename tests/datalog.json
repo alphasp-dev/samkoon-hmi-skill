@@ -1,0 +1,22 @@
+{
+  "name": "datalog: logs every second and writes the log to a USB stick",
+  "note": "Needs a FAT32 stick in the panel. Adds one LOG_... file to it; nothing else on the stick is touched.",
+  "source": "examples/datalog/datalog.c",
+  "app": "datalog",
+  "plc": { "ip": "192.168.3.200", "port": 2000 },
+  "watch": { "D100": null },
+  "steps": [
+    { "do": "expectLog", "match": "modbus tcp: connected", "withinMs": 5000 },
+    { "do": "expectLog", "match": "usb: stick in", "withinMs": 3000 },
+    { "do": "wait", "ms": 10000 },
+    { "do": "screenshot", "file": "ready.png" },
+    { "do": "tap", "x": 832, "y": 492, "note": "the export button" },
+    { "do": "expectLog", "match": "usb: wrote LOG_\\d{8}_\\d{6}(_\\d+)?\\.csv, \\d+ bytes", "withinMs": 15000 },
+    { "do": "screenshot", "file": "done.png" },
+    { "do": "noLog", "match": "usb: export failed" },
+    { "do": "cutPlc", "ms": 4000 },
+    { "do": "wait", "ms": 6000 },
+    { "do": "tap", "x": 832, "y": 492, "note": "a second export, with empty cells for the cut" },
+    { "do": "expectLog", "match": "usb: wrote LOG_", "withinMs": 15000 }
+  ]
+}

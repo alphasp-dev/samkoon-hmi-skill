@@ -24,8 +24,13 @@ for the rest of the conversation for that unit; you need not repeat the question
 - **Look before you overwrite or delete** anything on the unit: `ls -l`, `md5sum`, and keep a
   copy in `/user_data/bak/` with a dated name before replacing a file you did not create.
 - **Never write a PLC output (Y)** from a test, and only write PLC addresses the user has
-  said are free. The examples write M100, M101, M102, D100 and D102 only. Put what a test
+  said are free. The examples write M100, M101, M102, D100, D102 and D500 only. Put what a test
   wrote back afterwards, and confirm with a PC read.
+- **MQTT is a settings file, never code in the program** ([docs/mqtt.md](../../../docs/mqtt.md)). The
+  screen is C; the broker, the topics and the payload go in `gateway.json`, sent with
+  `tools/Set-HmiGateway.ps1`. The user decides the payload and what MQTT may write: put only
+  addresses they named under `subscribe`, with a range on every D. Ask before sending anything to
+  a broker outside their network, and keep their broker's password out of git and out of messages.
 - **Never kill `watchdog`** once it holds `/dev/watchdog`: the unit may reset.
 - **Never use `/dev/ttyS0`** for a PLC: it is the console.
 - **Keep shell command lines under about 1 KB**: the unit's telnet cuts longer ones, and

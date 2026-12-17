@@ -48,7 +48,8 @@ the stock launcher otherwise. The override must put every long-running program i
 boot script waits for it. How to use it: [launcher.md](launcher.md).
 
 Recipes, alarms, history, macros and MQTT are features of `Simulator` and the project. A program of your own
-gets none of them. The VNC server is a program of its own that can run beside yours ([vnc.md](vnc.md)).
+gets none of them. The VNC server is a program of its own that can run beside yours ([vnc.md](vnc.md)), and
+the kit brings its own MQTT ([mqtt.md](mqtt.md)) and data log ([usb.md](usb.md)).
 
 ## Telnet has no password
 

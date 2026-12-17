@@ -1,0 +1,47 @@
+// Settings of the MQTT gateway. Put this file beside the program on the panel; a change is in use
+// within some seconds. All the rules: docs/mqtt.md
+{
+  "broker": {
+    "host": "192.168.3.101",          // name or address
+    "port": 1883,                     // without TLS: 8883 does not work yet
+    "clientId": "",                   // empty = made from the panel's network address
+    "username": "",
+    "password": ""
+  },
+
+  // gets "online" when the panel connects and "offline" when it is gone (retained)
+  "status": "factory/line1/status",
+
+  // from the PLC to MQTT. The payload is sent as it stands here, with the values in place of the addresses
+  "publish": [
+    {
+      "topic": "factory/line1/data",
+      "everyMs": 1000,
+      "payload": {
+        "flow": "D100/10",            // 123 in D100 is sent as 12.3
+        "setpoint": "D102",
+        "pump": "Y0",                 // true or false
+        "inputs": { "x0": "X0", "x1": "X1" },
+        "plcOnline": "$plc",
+        "time": "$time"
+      }
+    },
+    {
+      "topic": "factory/line1/commands",
+      "onChange": true,               // only when one of them changes
+      "payload": { "start": "M100", "valve": "M101" }
+    }
+  ],
+
+  // from MQTT to the PLC. Only what is listed here can be written, and only M and D
+  "subscribe": [
+    {
+      "topic": "factory/line1/set",
+      "payload": {
+        "setpoint": "D102 0..500",    // anything outside the range is refused
+        "start": "M100",
+        "valve": "M101"
+      }
+    }
+  ]
+}

@@ -68,6 +68,29 @@ its 0 is sent until the PLC confirms it, also after a lost link. If nothing else
 address, name it in `setup()` too: `plc_momentary(list, count)` sends each one a 0 at the first
 contact, which settles a button that was held when the program was killed or the power went.
 
+### The heartbeat: letting the PLC see that the panel is gone
+
+While the link is down the PLC keeps a held button's 1, and only its own program can clear it.
+`plc_heartbeat(500)` in `setup()` gives it something to watch: D500 counts up every 500 ms (1 to
+9999, then 1 again) while the link is up **and** the app's main loop runs, so it also stops when the
+screen hangs. At the end of the PLC's program (SamSoar2022), for a push-and-hold bit M101:
+
+```
+LDW=  D500  D501          the same number as in the last scan ...
+TON   TV190 K20           ... for 2 s
+
+LD    M8151               remember it for the next scan
+MOV   D500  D501
+
+LD    T190                nothing new for 2 s: the panel is gone
+RST   M101  K1
+```
+
+The order matters: the comparison comes before the MOV. D500, D501 and T190 must be free in the PLC's
+program. The panel's half was measured (a change every 500 ms, 568 ms at most; it stops when the
+program is frozen); **the rungs have not been tried on a PLC yet.** The showcase and `examples/datalog`
+write D500.
+
 `get_bit()` / `get_word()` return 0 when the last read of that address failed. Show that
 (the examples draw `----`); never show a stale value as if it were live.
 
@@ -104,6 +127,9 @@ The UI thread never waits for the PLC. A second thread owns the link:
   page with ten blocks would have shown old values as live for some 10 s.
 - **The log** (stdout) stamps each connect, drop and failed connect with the uptime, writes
   one line a minute while a connect keeps failing, and notes replies slower than 150 ms.
+- **The log is emptied when it passes 1 MB**: it lives in RAM, and every write is a line in it.
+- The MQTT gateway's addresses ([mqtt.md](mqtt.md)) are read in the same cycle, as a second list
+  beside `plc_watch()`'s. Up to 16 blocks each.
 - `plc_stats()` gives the OK / ERR counts and the last write; `plc_hist()` the slowest reply
   of each cycle over the last 29 s (the showcase footer draws it).
 
@@ -127,8 +153,7 @@ A Samkoon FAs PLC on the same switch as an SK-102QS-G, over Modbus TCP:
   In 40 cuts of 0.2 to 3 s at random moments no bit was left on. Until 2026-12-17 the 0 was
   given up after 3 tries and the bit stayed 1.
 - **While the link is down the PLC keeps the 1.** Nothing on the panel can change that; only the
-  PLC's own program can, for example by clearing such bits when a register the HMI keeps
-  changing stops changing. Until it does, do not let a push-and-hold button move anything that
+  PLC's own program can (The heartbeat, above). Until it does, do not let a push-and-hold button move anything that
   is dangerous when it keeps running.
 - While SamSoar2022 downloaded a program into it, the PLC left the network for 12 minutes;
   the HMI kept trying once a second, logged one line a minute, and reconnected by itself.

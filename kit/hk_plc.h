@@ -33,9 +33,12 @@
 #define PLC_TCP_TIMEOUT_MS 500   /* answer timeout, TCP: the FAs PLC answered within 150 ms */
 #define PLC_WRITE_TRIES 3        /* a write whose answer is lost is sent again (FC05/FC06 are idempotent) */
 #define PLC_WRITE_AGE_MS 2000    /* no try starts later than this after the tap; a connect may add 1 s */
+#define PLC_BEAT_MS 500          /* the heartbeat register changes this often (plc_heartbeat) */
+#define PLC_UI_QUIET_MS 2000     /* no heartbeat once the app's main loop has been silent this long */
 #define PLC_MAXHOLD 32           /* push-and-hold addresses (hold_bit, plc_momentary) */
 #define PLC_NBITS 8192           /* M and D held locally: M0-M8191, D0-D8191 */
-#define PLC_MAXBLK 16
+#define PLC_MAXBLK 16            /* blocks of plc_watch() */
+#define PLC_MAXEXTRA 16          /* and of plc_watch_extra(): the MQTT gateway's */
 #define PLC_HIST 294             /* reply-time history: 29 s at 100 ms */
 
 typedef struct { char area; int n; } Addr;                 /* 'X' 'Y' 'M' bits, 'D' 16-bit word */
@@ -94,6 +97,20 @@ HK int get_word(int n, int *v, int is_signed)
     return good;
 }
 
+/* Two registers as one 32-bit value, the low word in D n (the Samkoon PLC's order), both from the
+ * same read. */
+HK int get_dword(int n, uint32_t *v)
+{
+    int good = 0;
+    pthread_mutex_lock(&plc_mx);
+    if (n >= 0 && n + 1 < PLC_NBITS) {
+        *v = plc_D[n] | (uint32_t)plc_D[n + 1] << 16;
+        good = plc_local || (plc_okD[n] && plc_okD[n + 1]);
+    }
+    pthread_mutex_unlock(&plc_mx);
+    return good;
+}
+
 /* ---- writes: UI thread -> comm thread */
 typedef struct { Addr a; int v; long long at; } HkWrite;
 HK HkWrite plc_wq[32];
@@ -119,11 +136,19 @@ HK void put_value(Addr a, int v)          /* also used by hold_bit() */
     printf("write %c%d = %d%s\n", a.area, a.n, v, plc_local ? " (local)" : " (queued)");
 }
 
+HK int plc_wq_room(void)                   /* how many more writes the queue takes now */
+{
+    pthread_mutex_lock(&plc_mx);
+    int n = 31 - (plc_wq_head - plc_wq_tail + 32) % 32;
+    pthread_mutex_unlock(&plc_mx);
+    return n;
+}
+
 /* Push-and-hold buttons. The finger going down is an ordinary write of 1. Letting go is a debt:
  * the 0 is sent after the writes queued before it, and again after every reconnect, until the
  * PLC confirms it. Only the debt is kept, never the 1: after a cut the button must be pressed
  * again. While the link is down the PLC still holds its 1; only the PLC's own program can turn
- * it off then (docs/modbus.md). */
+ * it off then: plc_heartbeat() gives that program something to watch. */
 typedef struct { Addr a; int owed; unsigned seq; long long at; int tries; } HkHold;
 HK HkHold plc_hold[PLC_MAXHOLD];
 HK int plc_nhold, plc_owed_new;            /* plc_owed_new = wake the comm thread now */
@@ -176,6 +201,14 @@ HK void plc_momentary(const Addr *a, int n)
         if (plc_owe_zero(a[i]) < 0) printf("%s: more than %d push-and-hold addresses\n", hk_name, PLC_MAXHOLD);
 }
 
+/* In setup(): a D register that this program counts up every 500 ms (1 to 9999, then 1 again)
+ * while the link is up AND the app's main loop runs. The PLC's program turns its push-and-hold
+ * bits off when the register stops changing: the one thing that works while the link is down
+ * (the rungs are in docs/modbus.md). The address must be free in the PLC's program. */
+HK int plc_beat_reg = -1;
+HK volatile long long plc_ui_at;           /* when the main loop last came round; hk_main() sets it */
+HK void plc_heartbeat(int d) { plc_beat_reg = d; }
+
 HK int plc_pop_write(HkWrite *w)
 {
     int got = 0;
@@ -186,13 +219,12 @@ HK int plc_pop_write(HkWrite *w)
 }
 
 /* ---- what to poll */
-HK HkBlock plc_blk[PLC_MAXBLK];
-HK int plc_nblk;
+HK HkBlock plc_blk[PLC_MAXBLK], plc_xblk[PLC_MAXEXTRA];
+HK int plc_nblk, plc_nxblk;
 
-/* Replace the polled blocks (any time; the next cycle uses them). -1 if a block is invalid. */
-HK int plc_watch(const HkBlock *b, int n)
+HK int plc_set_blocks(HkBlock *list, int *cnt, int most, const HkBlock *b, int n)
 {
-    if (n < 0 || n > PLC_MAXBLK) { fprintf(stderr, "%s: plc_watch: at most %d blocks\n", hk_name, PLC_MAXBLK); return -1; }
+    if (n < 0 || n > most) { fprintf(stderr, "%s: plc_watch: at most %d blocks\n", hk_name, most); return -1; }
     for (int i = 0; i < n; i++) {
         int lim = b[i].area == 'X' || b[i].area == 'Y' ? 128 : PLC_NBITS;
         int max = b[i].area == 'D' ? 125 : 2000;                 /* Modbus limits per request */
@@ -203,10 +235,25 @@ HK int plc_watch(const HkBlock *b, int n)
         }
     }
     pthread_mutex_lock(&plc_mx);
-    memcpy(plc_blk, b, sizeof *b * (size_t)n);
-    plc_nblk = n;
+    memcpy(list, b, sizeof *b * (size_t)n);
+    *cnt = n;
     pthread_mutex_unlock(&plc_mx);
     return 0;
+}
+
+/* Replace the polled blocks (any time; the next cycle uses them). -1 if a block is invalid. */
+HK int plc_watch(const HkBlock *b, int n) { return plc_set_blocks(plc_blk, &plc_nblk, PLC_MAXBLK, b, n); }
+
+/* A second list beside it, so that the gateway's addresses and the screen's do not replace each
+ * other (hk_gateway.h). */
+HK int plc_watch_extra(const HkBlock *b, int n) { return plc_set_blocks(plc_xblk, &plc_nxblk, PLC_MAXEXTRA, b, n); }
+
+/* Both lists, into blk[PLC_MAXBLK + PLC_MAXEXTRA]. Call with plc_mx held. */
+HK int plc_all_blocks(HkBlock *blk)
+{
+    memcpy(blk, plc_blk, sizeof *blk * (size_t)plc_nblk);
+    memcpy(blk + plc_nblk, plc_xblk, sizeof *blk * (size_t)plc_nxblk);
+    return plc_nblk + plc_nxblk;
 }
 
 /* ================================================================ Modbus RTU */
@@ -446,13 +493,16 @@ HK void plc_count(int r)
         if (r > 0) { plc_st.ok++; plc_st.fail_run = 0; } else { plc_st.err++; plc_st.fail_run = r <= MB_EXC(0) ? 0 : plc_st.fail_run + 1; }
         if (r == MB_DOWN && plc_st.fail_run < PLC_DOWN_RUN) plc_st.fail_run = PLC_DOWN_RUN;
     }
-    if (plc_st.fail_run >= PLC_DOWN_RUN)
-        for (int b = 0; b < plc_nblk; b++)
-            for (int n = plc_blk[b].start; n < plc_blk[b].start + plc_blk[b].cnt; n++) {
+    if (plc_st.fail_run >= PLC_DOWN_RUN) {
+        HkBlock blk[PLC_MAXBLK + PLC_MAXEXTRA];
+        int nb = plc_all_blocks(blk);
+        for (int b = 0; b < nb; b++)
+            for (int n = blk[b].start; n < blk[b].start + blk[b].cnt; n++) {
                 uint8_t *ok;
-                if (plc_blk[b].area == 'D') { if (n >= 0 && n < PLC_NBITS) plc_okD[n] = 0; }
-                else if (plc_bit_slot(plc_blk[b].area, n, &ok)) *ok = 0;
+                if (blk[b].area == 'D') { if (n >= 0 && n < PLC_NBITS) plc_okD[n] = 0; }
+                else if (plc_bit_slot(blk[b].area, n, &ok)) *ok = 0;
             }
+    }
     pthread_mutex_unlock(&plc_mx);
 }
 
@@ -589,21 +639,41 @@ HK void plc_send_writes(int fd)
     plc_send_owed(fd);
 }
 
+/* Not a queued write: a late count is worthless, so it is sent once and never repeated, and it
+ * says nothing in the log. */
+HK void plc_send_beat(int fd)
+{
+    static long long last;
+    static int n, told;
+    uint8_t q[8], r[16];
+    long long t = now_ms();
+    if (plc_beat_reg < 0 || t - last < PLC_BEAT_MS || t - plc_ui_at > PLC_UI_QUIET_MS) return;
+    last = t;
+    n = n % 9999 + 1;
+    int addr = plc_base('D') + plc_beat_reg;
+    q[0] = (uint8_t)plc_station; q[1] = 6;
+    q[2] = (uint8_t)(addr >> 8); q[3] = (uint8_t)addr;
+    q[4] = (uint8_t)(n >> 8);    q[5] = (uint8_t)n;
+    int e = mb_xfer(fd, q, 6, r, 8, PLC_TIMEOUT_MS);
+    plc_count(e);
+    if (e <= MB_EXC(0) && !told) { told = 1; printf("heartbeat D%d: %s\n", plc_beat_reg, mb_err(e)); }
+}
+
 /* Writes first, then every watched block; then wait out the period, or less if a write is
  * queued meanwhile (it goes out at once, and the read after it shows the PLC's answer). */
 HK void *plc_comm_thread(void *arg)
 {
     int fd = *(int *)arg;
     for (;;) {
-        HkBlock blk[PLC_MAXBLK];
+        HkBlock blk[PLC_MAXBLK + PLC_MAXEXTRA];
         pthread_mutex_lock(&plc_mx);
-        int nb = plc_nblk;
-        memcpy(blk, plc_blk, sizeof blk);
+        int nb = plc_all_blocks(blk);
         pthread_mutex_unlock(&plc_mx);
 
         long long t0 = now_ms(), worst = 0;
         int failed = 0;
         plc_send_writes(fd);
+        plc_send_beat(fd);
         for (int b = 0; b < nb; b++) {
             long long t1 = now_ms();
             if (mb_read(fd, blk[b].area, blk[b].start, blk[b].cnt) <= 0) failed = 1;

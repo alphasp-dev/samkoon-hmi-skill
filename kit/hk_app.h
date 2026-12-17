@@ -9,6 +9,8 @@
  *
  * Command line (every app gets these):
  *   app [PLC options]            run (no PLC options = local memory)
+ *   app --gateway FILE           the MQTT gateway's settings (gateway.json unless given; docs/mqtt.md)
+ *   app --check FILE             say what such a file does, or what is wrong in it, and exit
  *   app --probe                  ask every serial port for D0, read-only, and exit
  *   app --tap X Y                write a tap into the touch device (testing) and exit
  *   app --hold X Y MS            the same, held for MS milliseconds
@@ -33,6 +35,7 @@
 #include "hk_panel.h"
 #include "hk_plc.h"
 #include "hk_text.h"
+#include "hk_gateway.h"
 
 typedef struct {
     const char *name;                                  /* log prefix and usage */
@@ -80,6 +83,7 @@ HK void hk_alive(void)
     static unsigned count;
     char s[32];
     long long t = now_ms();
+    plc_ui_at = t;             /* the PLC's heartbeat stops with this loop (plc_heartbeat) */
     if (hk_alive_fd < 0 || (count && t - last < HK_ALIVE_MS)) return;
     last = t;
     int n = snprintf(s, sizeof s, "%d %u\n", (int)getpid(), ++count);
@@ -94,9 +98,23 @@ HK void hk_alive_open(void)
     hk_alive();
 }
 
+/* The log is a file in RAM that the launcher empties only when the program starts. Here it is
+ * emptied once it passes 1 MB, so a program that runs for months cannot fill the memory. */
+HK void hk_log_trim(void)
+{
+    static long long next;
+    struct stat st;
+    if (now_ms() < next) return;
+    next = now_ms() + 10000;
+    if (fstat(1, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 1000000 && (fcntl(1, F_GETFL) & O_APPEND) && ftruncate(1, 0) == 0)
+        printf("%s: the log passed 1 MB and was emptied\n", hk_name);
+}
+
 HK int hk_usage(const HkApp *a)
 {
     fprintf(stderr, "usage: %s [options]\n%s%s"
+            "  --gateway FILE         settings of the MQTT gateway (gateway.json unless given)\n"
+            "  --check FILE           say what such a file does, or what is wrong in it, and exit\n"
             "  --probe                ask every serial port for D0 (read-only) and exit\n"
             "  --tap X Y              inject a tap, --hold X Y MS a long press, --drag X1 Y1 X2 Y2\n"
             "                         a drag (testing) and exit\n",
@@ -127,10 +145,13 @@ HK int hk_main(int argc, char **argv, HkApp *a)
     load_calibration();
     if (argc > 1 && hk_is_inject(argv[1])) return touch_inject(argc, argv);
 
+    const char *gateway = "gateway.json";
     int probe = 0;
     for (int i = 1; i < argc; i++) {
         int r;
         if (!strcmp(argv[i], "--probe")) { probe = 1; continue; }
+        if (!strcmp(argv[i], "--check") && i + 1 < argc) return gateway_check(argv[i + 1]);
+        if (!strcmp(argv[i], "--gateway") && i + 1 < argc) { gateway = argv[++i]; continue; }
         if ((r = plc_option(argc, argv, &i)) != 0) { if (r < 0) return hk_usage(a); continue; }
         if (a->option && (r = a->option(argc, argv, &i)) != 0) { if (r < 0) return hk_usage(a); continue; }
         return hk_usage(a);
@@ -144,6 +165,7 @@ HK int hk_main(int argc, char **argv, HkApp *a)
     if (fd < 0) return 1;
     if (a->setup && a->setup() < 0) return 1;
     if (plc_start() < 0) return 1;
+    gateway_start(gateway);
     touch_resync(fd);
     hk_cur = a;
     const HkTouch finger = { hk_finger_down, hk_finger_move, hk_finger_up };
@@ -157,6 +179,7 @@ HK int hk_main(int argc, char **argv, HkApp *a)
     for (;;) {
         long long t = now_ms();
         hk_alive();
+        hk_log_trim();
         if (vfd < 0 && !a->vnc_view_only && t >= vnc_scan) {
             vfd = vnc_input_open();
             vnc_scan = t + HK_VNC_RESCAN_MS;
@@ -164,7 +187,7 @@ HK int hk_main(int argc, char **argv, HkApp *a)
         long long wait = next - t;
         if (vfd < 0 && !a->vnc_view_only && vnc_scan - t < wait) wait = vnc_scan - t;
         wait = pn_poll(wait, a->screen_off_s, t_down || v_down);
-        if (hk_alive_fd >= 0 && wait > HK_ALIVE_MS) wait = HK_ALIVE_MS;
+        if (wait > HK_ALIVE_MS) wait = HK_ALIVE_MS;
         struct pollfd p[2] = { { fd, POLLIN, 0 }, { vfd, POLLIN, 0 } };
         int r = poll(p, vfd >= 0 ? 2 : 1, wait > 0 ? (int)wait : 0);
         if (r > 0 && (p[0].revents & POLLIN) && touch_read(fd, &finger) < 0) { perror("read " TOUCH_DEV); return 1; }

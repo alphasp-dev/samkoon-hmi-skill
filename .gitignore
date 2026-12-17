@@ -1,4 +1,6 @@
 # Built programs: build.ps1 writes them next to the source, without an extension
+examples/datalog/datalog
+examples/gateway/gateway
 examples/minimal/minimal
 examples/panel/panel
 examples/pump/pump
@@ -7,6 +9,9 @@ tools/inject/hk_inject
 *.new
 *.o
 *.elf
+
+# Your MQTT settings: they may hold a password
+/gateway*.json
 
 # Test runs
 tests/out/
