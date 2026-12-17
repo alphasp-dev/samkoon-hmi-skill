@@ -57,7 +57,7 @@ static HkApp app = { ..., .touch = { on_down, on_move, on_up } };
 ```
 
 `hk_main()` calls them on the UI thread between ticks, so the UI needs no locking. With
-`.dim_after_s` set, the touch that wakes a dimmed screen does not reach them
+`.screen_off_s` set, the touch that wakes a dark screen does not reach them
 ([panel.md](panel.md)).
 
 ## Tapping without a finger

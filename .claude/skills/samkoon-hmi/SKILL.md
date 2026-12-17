@@ -101,8 +101,10 @@ $h = Connect-Hmi <ip>; if (-not $h) { 'no answer' }
   inject before you decide a tap misbehaved.
 - After a reboot the first Modbus TCP connect may fail with "Network unreachable" while the
   link comes up; the next attempt, 1 s later, should connect.
-- A dark screen may only be dimmed: `cat /sys/class/pwm/pwmchip0/pwm1/duty_cycle` (200000 = full).
-  A screenshot does not show the brightness (docs/panel.md).
+- A dark screen may only be switched off: `grep gpio-52 /sys/kernel/debug/gpio` (`hi` = lit, on the
+  SK-102QS-G). A touch or `killall APP` lights it. A screenshot looks normal either way (docs/panel.md).
+- **"The command was accepted" is not "it works"** for light and sound: ask the person at the panel
+  what they saw and heard.
 - The load average reads about 5 on an idle SSC020A unit. Use `top -b -n 1` to judge CPU use.
 - Thai shows as `?` with the default 5 × 7 font (ASCII only). Put `#define HK_SARABUN` before
   `#include "../../kit/hk.h"`: `text()` then draws Sarabun with Thai, and `ft_text()` takes any size.

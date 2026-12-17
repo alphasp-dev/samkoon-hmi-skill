@@ -6,7 +6,7 @@
  *   hk_text.h     bitmap text, 7-segment numerals; Sarabun with Thai if HK_SARABUN is defined
  *   hk_font.h     Sarabun (TrueType, Thai), included by hk_text.h for HK_SARABUN
  *   hk_touch.h    the touch panel and its calibration, VNC viewers' clicks; tap / drag injection for tests
- *   hk_panel.h    brightness, dimming when idle, the buzzer
+ *   hk_panel.h    the screen off when idle, the buzzer
  *   hk_plc.h      Modbus RTU / TCP master, the local copy of PLC addresses, a simulated PLC
  *   hk_process.h  gauge, pipes with flow, pump, valve, tank
  *   hk_3d.h       a software 3D renderer (meshes, depth buffer, Gouraud shading)

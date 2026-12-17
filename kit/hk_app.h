@@ -18,8 +18,9 @@
  * Touch callbacks run between ticks, on the same thread, so no locking is needed in the UI.
  * A VNC viewer's clicks (when a VNC server runs, docs/vnc.md) reach the same callbacks; set
  * .vnc_view_only = 1 to let viewers watch without operating.
- * .light, .dim_after_s and .dim_to set the brightness and the idle dimming (hk_panel.h); the
- * app may change them while it runs. The touch that wakes a dimmed screen stays in this loop.
+ * .screen_off_s switches the backlight off after that many seconds without a touch
+ * (hk_panel.h); the app may change it while it runs. The touch that wakes a dark screen stays
+ * in this loop.
  */
 #ifndef HK_APP_H
 #define HK_APP_H
@@ -38,17 +39,15 @@ typedef struct {
     int  (*tick)(void);                                /* returns the ms until the next tick */
     HkTouch touch;
     int vnc_view_only;                                 /* 1 = ignore VNC viewers' clicks (they can still watch) */
-    int light;                                         /* brightness in use, percent; 0 = 100 */
-    int dim_after_s;                                   /* dim after this many seconds without a touch; 0 = never */
-    int dim_to;                                        /* brightness while dimmed, percent; 0 = 10 */
+    int screen_off_s;                                  /* backlight off after this many seconds without a touch; 0 = never */
 } HkApp;
 
-/* The app's callbacks with the screen's idle time in front. A finger on a dimmed screen only
- * wakes it; a VNC click wakes it and goes on to the app (a viewer sees the picture undimmed). */
+/* The app's callbacks with the screen's idle time in front. A finger on a dark screen only
+ * wakes it; a VNC click wakes it and goes on to the app (a viewer still sees the picture). */
 HK const HkApp *hk_cur;
 HK void hk_finger_down(int x, int y)
 {
-    if (pn_dimmed) { pn_swallow = 1; panel_wake("a touch, not passed on"); return; }
+    if (pn_dark) { pn_swallow = 1; panel_wake("a touch, not passed on"); return; }
     pn_active = now_ms();
     if (hk_cur->touch.down) hk_cur->touch.down(x, y);
 }
@@ -117,7 +116,7 @@ HK int hk_main(int argc, char **argv, HkApp *a)
     hk_cur = a;
     const HkTouch finger = { hk_finger_down, hk_finger_move, hk_finger_up };
     const HkTouch viewer = { hk_viewer_down, a->touch.move, a->touch.up };
-    pn_start(a->light, a->dim_after_s);
+    pn_start();
     a->draw();
     printf("%s: ready\n", a->name);
 
@@ -131,7 +130,7 @@ HK int hk_main(int argc, char **argv, HkApp *a)
         }
         long long wait = next - t;
         if (vfd < 0 && !a->vnc_view_only && vnc_scan - t < wait) wait = vnc_scan - t;
-        wait = pn_poll(wait, a->dim_after_s, a->dim_to, t_down || v_down);
+        wait = pn_poll(wait, a->screen_off_s, t_down || v_down);
         struct pollfd p[2] = { { fd, POLLIN, 0 }, { vfd, POLLIN, 0 } };
         int r = poll(p, vfd >= 0 ? 2 : 1, wait > 0 ? (int)wait : 0);
         if (r > 0 && (p[0].revents & POLLIN) && touch_read(fd, &finger) < 0) { perror("read " TOUCH_DEV); return 1; }
