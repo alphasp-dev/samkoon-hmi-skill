@@ -1,5 +1,6 @@
 # Built programs: build.ps1 writes them next to the source, without an extension
 examples/minimal/minimal
+examples/panel/panel
 examples/pump/pump
 examples/showcase/showcase
 tools/inject/hk_inject

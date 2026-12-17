@@ -71,6 +71,24 @@ freeze your own program for the copy: `killall -STOP APP`, `Get-HmiScreen`, `kil
 Frozen for about 1 s, it misses a reply and the log shows `closed (short reply)` and a
 reconnect; that is the freeze, not a fault.
 
+## A PLC that goes silent
+
+To see what a screen does when the PLC stops answering, without touching the PLC, give the
+**HMI** a wrong hardware address for it. Requests then go nowhere, as with the PLC switched off:
+
+```sh
+arp -n                                          # note the PLC's entry
+arp -s 192.168.3.200 02:00:00:00:00:99          # silent
+arp -d 192.168.3.200                            # back: the unit asks for the address again
+```
+
+Start `(sleep 60; arp -d 192.168.3.200) &` first, so that a lost telnet session cannot leave it
+silent. To time the screen, hash a few rows of `/dev/fb0` in a loop (`dd if=/dev/fb0 bs=4096
+skip=ROW count=N | md5sum`) with `/proc/uptime`, and print only changes.
+
+**Do not use `ip link set eth0 down` in place of pulling the cable.** Tried on 2026-12-17: the
+unit did not answer on the network again after `up`, and only a restart brought it back.
+
 ## Without a PLC
 
 - `--local`: writes land in the app's own memory. Every value is "known", so this tests

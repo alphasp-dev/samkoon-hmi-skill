@@ -11,6 +11,7 @@ and unused functions cost nothing. `build.ps1` compiles it ([toolchain.md](toolc
 | `hk_text.h` | a 5 × 7 bitmap font, 7-segment numerals |
 | `hk_font.h` | Sarabun, a TrueType font with Thai, from UTF-8 (opt-in: `HK_SARABUN`) |
 | `hk_touch.h` | touch events and calibration, tap injection ([touch.md](touch.md)) |
+| `hk_panel.h` | brightness, dimming when nobody touches the screen, the buzzer ([panel.md](panel.md)) |
 | `hk_plc.h` | the Modbus master and the local copy of PLC addresses ([modbus.md](modbus.md)) |
 | `hk_process.h` | gauge, pipes with flow, pump, valve, tank |
 | `hk_3d.h` | the software 3D renderer ([3d.md](3d.md)) |

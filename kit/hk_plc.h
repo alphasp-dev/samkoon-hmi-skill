@@ -198,6 +198,7 @@ HK int ser_open(const char *dev, int b, char par)
 #define MB_CRC      -3
 #define MB_BADREPLY -4
 #define MB_NOLINK   -5      /* TCP: not sent, the reconnect is waiting out its one second */
+#define MB_DOWN     -6      /* TCP: the PLC did not take the connection */
 #define MB_EXC(c)   (-100 - (c))
 
 /* ================================================================ Modbus TCP: the same PDU
@@ -279,7 +280,7 @@ HK int mb_tcp_xfer(const uint8_t *req, int n, uint8_t *rsp, int want, int tmo)
 {
     int fd = mb_tcp_connect();
     if (fd == -2) return MB_NOLINK;
-    if (fd < 0) return MB_TIMEOUT;
+    if (fd < 0) return MB_DOWN;
     uint8_t q[270], h[7];
     uint16_t tid = ++mb_tcp_tid;
     q[0] = (uint8_t)(tid >> 8); q[1] = (uint8_t)tid;        /* transaction ID */
@@ -345,7 +346,7 @@ HK const char *mb_err(int e)
 {
     static char s[24];
     switch (e) {
-    case MB_TIMEOUT: return "NO ANSWER";
+    case MB_TIMEOUT: case MB_DOWN: return "NO ANSWER";
     case MB_SHORT: return "SHORT REPLY";
     case MB_CRC: return "CRC ERROR";
     case MB_BADREPLY: return "BAD REPLY";
@@ -362,15 +363,28 @@ HK int plc_base(char area)
 }
 
 /* Count an exchange. One skipped while the TCP reconnect waits (MB_NOLINK) is not an exchange
- * and not an error, but it keeps the failure run going, so the link still reads NO ANSWER. */
+ * and not an error, but it keeps the failure run going, so the link still reads NO ANSWER.
+ * A connection the PLC did not take (MB_DOWN) settles it at once. An exception reply (a wrong
+ * address, say) is an error, but the PLC did answer: it ends the run.
+ * While the link reads NO ANSWER no value may look live, so every watched address becomes
+ * unknown together. Waiting for each block's own read to fail took a second per block. */
+#define PLC_DOWN_RUN 3           /* failures in a row that mean NO ANSWER */
 HK void plc_count(int r)
 {
     pthread_mutex_lock(&plc_mx);
     if (r == MB_NOLINK) plc_st.fail_run++;
     else {
         plc_st.tx++;
-        if (r > 0) { plc_st.ok++; plc_st.fail_run = 0; } else { plc_st.err++; plc_st.fail_run++; }
+        if (r > 0) { plc_st.ok++; plc_st.fail_run = 0; } else { plc_st.err++; plc_st.fail_run = r <= MB_EXC(0) ? 0 : plc_st.fail_run + 1; }
+        if (r == MB_DOWN && plc_st.fail_run < PLC_DOWN_RUN) plc_st.fail_run = PLC_DOWN_RUN;
     }
+    if (plc_st.fail_run >= PLC_DOWN_RUN)
+        for (int b = 0; b < plc_nblk; b++)
+            for (int n = plc_blk[b].start; n < plc_blk[b].start + plc_blk[b].cnt; n++) {
+                uint8_t *ok;
+                if (plc_blk[b].area == 'D') { if (n >= 0 && n < PLC_NBITS) plc_okD[n] = 0; }
+                else if (plc_bit_slot(plc_blk[b].area, n, &ok)) *ok = 0;
+            }
     pthread_mutex_unlock(&plc_mx);
 }
 
@@ -663,7 +677,7 @@ HK void plc_link(char *addr, size_t n, int brief, const char **state, int *lvl)
     int fails = plc_st.fail_run;
     unsigned long ok = plc_st.ok;
     pthread_mutex_unlock(&plc_mx);
-    *lvl = fails >= 3 ? 0 : ok ? 2 : 1;
+    *lvl = fails >= PLC_DOWN_RUN ? 0 : ok ? 2 : 1;
     *state = *lvl == 0 ? "NO ANSWER" : *lvl == 2 ? "ONLINE" : "CONNECTING";
     if (plc_host[0]) {
         if (brief) snprintf(addr, n, "%s:%d", plc_host, plc_tcp_port);

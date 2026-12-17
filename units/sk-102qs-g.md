@@ -32,7 +32,10 @@ before you rely on the rest.
 | 3D | 516 triangles at 60 frames a second |
 | Thai text | Sarabun draws correctly, stacked vowels and tone marks included |
 | VNC | viewing and operating, with a password ([../docs/vnc.md](../docs/vnc.md)) |
-| `tests/pump.json`, `tests/showcase-set-reset.json` | pass against a Samkoon FAs PLC |
+| Brightness and dimming | PWM channel 1 takes every setting and reads it back; how dark each step looks is not yet judged by eye. The touch that wakes a dimmed screen presses nothing ([../docs/panel.md](../docs/panel.md)) |
+| Buzzer | the unit accepts the command; not yet confirmed by ear |
+| A PLC that goes silent | every value turns to dashes within 1.6 s, and all are back 0.6 s after it answers again |
+| `tests/pump.json`, `tests/showcase-set-reset.json`, `tests/panel-wake.json` | pass against a Samkoon FAs PLC |
 | A program that exits or crashes | the launcher starts it again every 2 s |
 
 ## Known limits

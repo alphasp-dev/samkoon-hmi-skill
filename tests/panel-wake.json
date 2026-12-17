@@ -1,0 +1,32 @@
+{
+  "name": "panel: the touch that wakes a dimmed screen presses nothing",
+  "note": "Needs a PLC (M100 free) and a launcher with APP=panel; see tests/pump.json for trying it under another program's name. Takes about 35 s: the screen must dim twice.",
+  "source": "examples/panel/panel.c",
+  "app": "panel",
+  "ready": "panel: ready",
+  "plc": { "ip": "192.168.3.200", "port": 2000 },
+  "watch": { "M100": 0 },
+  "steps": [
+    { "do": "expectLog", "match": "modbus tcp: connected", "withinMs": 5000 },
+    { "do": "wait", "ms": 800 },
+    { "do": "screenshot", "file": "page.png" },
+    { "do": "tap", "x": 410, "y": 148, "note": "brightness down" },
+    { "do": "expectLog", "match": "panel: light 90 %" },
+    { "do": "tap", "x": 926, "y": 148, "note": "brightness up" },
+    { "do": "expectLog", "match": "panel: light 100 %" },
+    { "do": "tap", "x": 410, "y": 270, "note": "dim after 10 s" },
+    { "do": "expectLog", "match": "panel: dimmed to 10 % after 10 s", "withinMs": 13000 },
+    { "do": "tap", "x": 496, "y": 514, "note": "the M100 button, on a dimmed screen" },
+    { "do": "expectLog", "match": "panel: woken by a touch, not passed on" },
+    { "do": "wait", "ms": 1000 },
+    { "do": "noLog", "match": "write M100", "note": "the wake touch pressed nothing" },
+    { "do": "expectPlc", "name": "M100", "value": 0 },
+    { "do": "tap", "x": 496, "y": 514, "note": "the same button again, screen lit" },
+    { "do": "expectPlc", "name": "M100", "value": 1 },
+    { "do": "screenshot", "file": "lit.png" },
+    { "do": "tap", "x": 496, "y": 514 },
+    { "do": "expectPlc", "name": "M100", "value": 0 },
+    { "do": "expectLog", "match": "panel: dimmed to 10 % after 10 s", "withinMs": 13000, "note": "it dims again" },
+    { "do": "noLog", "match": "-> (?!ok)|no buzzer|no backlight" }
+  ]
+}

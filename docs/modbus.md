@@ -78,8 +78,15 @@ The UI thread never waits for the PLC. A second thread owns the link:
   reconnects at once. A failed connect waits 1 s before the next attempt. Exchanges skipped
   during that second count as neither sent nor failed (`MB_NOLINK`); a write waits for the
   next attempt and the skipped tries do not use up its 3.
-- **Link state** (`plc_link()`): ONLINE after a good exchange, NO ANSWER after 3 failures in
-  a row, CONNECTING before the first answer.
+- **Link state** (`plc_link()`): ONLINE after a good exchange, CONNECTING before the first
+  answer, NO ANSWER after 3 failures in a row or as soon as the PLC does not take a TCP
+  connection. An exception reply counts as an error, not as a failure in that run: the PLC
+  answered. Only the block with the wrong address is unknown then.
+- **While the link reads NO ANSWER, every watched address is unknown** (`get_bit()` and
+  `get_word()` return 0), all at once. Measured on the SK-102QS-G with a PLC that went silent:
+  1.6 s until the last value turned to dashes, 0.6 s until all were back after it answered
+  again. Until 2026-12-17 each block waited for its own read to fail, about 1 s a block, so a
+  page with ten blocks would have shown old values as live for some 10 s.
 - **The log** (stdout) stamps each connect, drop and failed connect with the uptime, writes
   one line a minute while a connect keeps failing, and notes replies slower than 150 ms.
 - `plc_stats()` gives the OK / ERR counts and the last write; `plc_hist()` the slowest reply
