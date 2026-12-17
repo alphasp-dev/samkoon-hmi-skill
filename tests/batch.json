@@ -1,0 +1,51 @@
+{
+  "name": "batch: a recipe arrives whole or not at all, an alarm waits for a person, the trend opens",
+  "note": "Needs a PLC with D102 and D500 to D515 free and M101, M102 off. It leaves recipe 1 in the PLC (D102, D510 to D515): they cannot be put back by a tap, so they are not under watch. Build batch.c with alarm_start(..., 0) if the beeps would disturb anyone.",
+  "source": "examples/batch/batch.c",
+  "app": "batch",
+  "ready": "batch: ready",
+  "plc": { "ip": "192.168.3.200", "port": 2000 },
+  "watch": { "M101": 0, "M102": 0 },
+  "steps": [
+    { "do": "expectLog", "match": "modbus tcp: connected", "withinMs": 5000 },
+    { "do": "wait", "ms": 800 },
+    { "do": "tap", "x": 164, "y": 176, "note": "recipe 2" },
+    { "do": "tap", "x": 458, "y": 454, "note": "send" },
+    { "do": "expectLog", "match": "recipe: 2 sent and read back, 6 values", "withinMs": 5000 },
+    { "do": "expectPlc", "name": "D510", "value": 2 },
+    { "do": "screenshot", "file": "sent.png" },
+
+    { "do": "tap", "x": 618, "y": 145, "note": "the first value: the keypad" },
+    { "do": "tap", "x": 452, "y": 263, "note": "8" },
+    { "do": "tap", "x": 572, "y": 263, "note": "9" },
+    { "do": "tap", "x": 572, "y": 263, "note": "9" },
+    { "do": "tap", "x": 692, "y": 494, "note": "OK: 899 is over the limit of 150.0" },
+    { "do": "screenshot", "file": "keypad.png" },
+    { "do": "noLog", "match": "recipe: saved", "note": "nothing was taken over" },
+    { "do": "tap", "x": 692, "y": 417, "note": "cancel" },
+
+    { "do": "cutPlc", "ms": 9000 },
+    { "do": "wait", "ms": 1000 },
+    { "do": "tap", "x": 458, "y": 454, "note": "send while the PLC is away" },
+    { "do": "expectLog", "match": "recipe: 2 NOT sent, the PLC does not answer", "withinMs": 9000 },
+    { "do": "expectLog", "match": "alarm 4 off", "withinMs": 15000, "note": "the PLC is back" },
+    { "do": "screenshot", "file": "gone-but-waiting.png" },
+    { "do": "tap", "x": 920, "y": 573, "note": "acknowledge" },
+    { "do": "expectLog", "match": "alarm 4 acknowledged" },
+
+    { "do": "tap", "x": 264, "y": 32, "note": "the trend" },
+    { "do": "tap", "x": 704, "y": 507, "note": "24 hours" },
+    { "do": "wait", "ms": 500 },
+    { "do": "screenshot", "file": "trend.png" },
+    { "do": "tap", "x": 433, "y": 32, "note": "the alarms" },
+    { "do": "tap", "x": 317, "y": 100, "note": "the history" },
+    { "do": "screenshot", "file": "history.png" },
+    { "do": "noLog", "match": "alarm: cannot write|store: .* was not saved" }
+  ],
+  "cleanup": [
+    { "do": "tap", "x": 96, "y": 32, "note": "the recipes" },
+    { "do": "tap", "x": 164, "y": 110, "note": "recipe 1" },
+    { "do": "tap", "x": 458, "y": 454, "note": "send" },
+    { "do": "wait", "ms": 1000 }
+  ]
+}

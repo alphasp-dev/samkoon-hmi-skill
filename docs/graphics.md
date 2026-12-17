@@ -224,5 +224,6 @@ simulated tank) and `screen_model.h` (3D) are the three examples.
 - Two fonts: the 5 × 7 bitmap font and Sarabun (Latin and Thai). Other scripts would need
   another font and, if they need shaping, their own table from `tools/font`.
 - Images are compiled in (`tools/png-to-c.ps1`); none are read from files on the unit.
-- No widgets for recipes, alarms, trends over time or user management: SKTool's runtime
-  provides those, the kit does not.
+- No user management (passwords on screens): SKTool's runtime has it, the kit does not. Recipes, alarms
+  and trends have headers of their own: [recipes.md](recipes.md), [alarms.md](alarms.md),
+  [trends.md](trends.md). `kit/hk_keypad.h` is the keypad for typing a number.

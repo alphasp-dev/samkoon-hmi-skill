@@ -1,10 +1,12 @@
 # Built programs: build.ps1 writes them next to the source, without an extension
+examples/batch/batch
 examples/datalog/datalog
 examples/gateway/gateway
 examples/minimal/minimal
 examples/panel/panel
 examples/pump/pump
 examples/showcase/showcase
+tests/store/store_cut
 tools/inject/hk_inject
 *.new
 *.o

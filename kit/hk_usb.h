@@ -4,6 +4,7 @@
  *   usb_start();                                  in setup()
  *   HkUsb u; usb_state(&u);                       in tick(): what to show
  *   usb_export("LOG", my_writer, arg);            from a button: starts, returns at once
+ *   usb_import("RECIPE.csv", my_reader, arg);     the other way: reads that file from the stick
  *
  * The unit's own hotplug script mounts a FAT32 stick at /tmp/udisk when it goes in and removes
  * the folder when it comes out (exFAT and NTFS sticks are not mounted). Everything here runs on
@@ -33,15 +34,19 @@ typedef struct {
     long long free_mb;              /* free space when the stick went in, and after each export */
     char file[64];                  /* DONE: the file's name on the stick */
     long long bytes;                /* DONE: its size */
-    int error;                      /* FAILED: an errno; ENODEV = the stick was pulled */
+    int error;                      /* FAILED: an errno; ENODEV = the stick was pulled; an import:
+                                     * ENOENT = no such file, EINVAL = the reader refused it */
+    int import;                     /* BUSY, DONE, FAILED: 1 = of an import, 0 = of an export */
 } HkUsb;
 
 /* Writes the whole file to f. Return 0; or -1 to give up (the file is removed). */
 typedef int (*HkUsbWriter)(FILE *f, void *arg);
+/* Reads the whole file. Return 0; or -1 to refuse it, having changed nothing. */
+typedef int (*HkUsbReader)(FILE *f, void *arg);
 
 HK pthread_mutex_t usb_mx = PTHREAD_MUTEX_INITIALIZER;
 HK HkUsb usb_st;
-HK struct { int due; char name[40]; HkUsbWriter fn; void *arg; } usb_job;
+HK struct { int due, import; char name[40]; HkUsbWriter fn; void *arg; } usb_job;
 
 HK void usb_state(HkUsb *out)
 {
@@ -52,19 +57,25 @@ HK void usb_state(HkUsb *out)
 
 /* Starts an export to NAME_20261217_134500.csv (the unit's clock). 0 = started; -1 = no stick,
  * or an export is already running. fn runs on the USB thread: what it reads needs a lock. */
-HK int usb_export(const char *name, HkUsbWriter fn, void *arg)
+HK int usb_ask(const char *name, HkUsbWriter fn, void *arg, int import)
 {
     int r = -1;
     pthread_mutex_lock(&usb_mx);
     if (usb_st.state != USB_NONE && usb_st.state != USB_BUSY) {
         snprintf(usb_job.name, sizeof usb_job.name, "%s", name);
         usb_job.fn = fn; usb_job.arg = arg; usb_job.due = 1;
+        usb_job.import = usb_st.import = import;
         usb_st.state = USB_BUSY;
         r = 0;
     }
     pthread_mutex_unlock(&usb_mx);
     return r;
 }
+
+HK int usb_export(const char *name, HkUsbWriter fn, void *arg) { return usb_ask(name, fn, arg, 0); }
+
+/* Reads a file in the stick's top folder, by its exact name. The stick stays read-only. */
+HK int usb_import(const char *file, HkUsbReader fn, void *arg) { return usb_ask(file, fn, arg, 1); }
 
 /* The folder alone proves nothing: without a stick a write there would fill the unit's RAM. */
 HK int usb_mounted(void)
@@ -130,6 +141,20 @@ HK int usb_write(const char *name, HkUsbWriter fn, void *arg, char *done, size_t
     return e;
 }
 
+HK int usb_read(const char *name, HkUsbReader fn, void *arg, char *done, size_t ndone, long long *bytes)
+{
+    char full[128];
+    snprintf(done, ndone, "%s", name);
+    snprintf(full, sizeof full, USB_DIR "/%s", name);
+    FILE *f = fopen(full, "rb");
+    if (!f) return errno;
+    int e = fn(f, arg) < 0 ? EINVAL : 0;
+    if (ferror(f)) e = EIO;
+    *bytes = ftell(f);
+    fclose(f);
+    return usb_mounted() ? e : ENODEV;
+}
+
 HK void *usb_thread(void *arg)
 {
     int in = 0;
@@ -149,14 +174,17 @@ HK void *usb_thread(void *arg)
         if (due) {
             char file[64] = "";
             long long bytes = 0, t0 = now_ms();
-            int e = in ? usb_write(usb_job.name, usb_job.fn, usb_job.arg, file, sizeof file, &bytes) : ENODEV;
+            int im = usb_job.import;
+            int e = !in ? ENODEV : im ? usb_read(usb_job.name, usb_job.fn, usb_job.arg, file, sizeof file, &bytes)
+                                      : usb_write(usb_job.name, usb_job.fn, usb_job.arg, file, sizeof file, &bytes);
             pthread_mutex_lock(&usb_mx);
             snprintf(usb_st.file, sizeof usb_st.file, "%s", file);
             usb_st.bytes = bytes;
             pthread_mutex_unlock(&usb_mx);
             usb_set(e ? USB_FAILED : USB_DONE, e);
-            if (e) printf("usb: export failed: %s\n", e == ENODEV ? "the stick was pulled" : strerror(e));
-            else printf("usb: wrote %s, %lld bytes in %lld ms\n", file, bytes, now_ms() - t0);
+            if (e) printf("usb: %s failed: %s\n", im ? "import" : "export", e == ENODEV ? "the stick was pulled" :
+                          im && e == EINVAL ? "the file was refused" : strerror(e));
+            else printf("usb: %s %s, %lld bytes in %lld ms\n", im ? "read" : "wrote", file, bytes, now_ms() - t0);
             in = usb_mounted();                       /* pulled meanwhile: keep the message, see a new stick */
         }
         usleep(300000);

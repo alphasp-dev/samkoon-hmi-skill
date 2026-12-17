@@ -14,9 +14,14 @@
  *   hk_3d.h       a software 3D renderer (meshes, depth buffer, Gouraud shading)
  *   hk_app.h      hk_main(): the command line, the screen, the PLC, the touch loop
  *
- * Include these two yourself, after this file, in an app that uses them:
- *   hk_usb.h      a USB stick: is one in, write a file to it
- *   hk_datalog.h  log PLC values in RAM and write them as CSV
+ * Include these yourself, after this file, in an app that uses them:
+ *   hk_recipe.h   recipes: kept on the panel, sent to the PLC together, edited in Excel
+ *   hk_alarm.h    alarms on PLC bits and values, with a history on the flash
+ *   hk_trend.h    curves over time from the data log
+ *   hk_datalog.h  log PLC values, on the flash too if asked, and write them as CSV
+ *   hk_usb.h      a USB stick: is one in, write a file to it, read one from it
+ *   hk_keypad.h   a keypad over the screen for typing a number (needs HK_SARABUN)
+ *   hk_store.h    small files on the flash that survive a power cut
  *
  * Build with build.ps1 (static, SKTool's ARM compiler). See docs/graphics.md for the API.
  */

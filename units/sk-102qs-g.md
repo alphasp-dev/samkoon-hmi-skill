@@ -40,6 +40,10 @@ before you rely on the rest.
 | A program that exits or crashes | the launcher starts it again every 2 s |
 | A program that hangs | the launcher kills it 10 to 15 s after the hang and starts it again 2 s later |
 | A button let go while the link is down | its bit goes to 0 within about 1 s of the link coming back; a press more than about 2 s old by then is not sent |
+| Recipes, alarms, trends | `examples/batch` against a FAs PLC, 12-17: `tests/batch.json` passes; what each was put through is in [../docs/recipes.md](../docs/recipes.md), [../docs/alarms.md](../docs/alarms.md) and [../docs/trends.md](../docs/trends.md) |
+| Writing several registers at once | the FAs PLC takes FC16: six values with the read-back in 147 ms |
+| Files on the flash | 20 restarts without a sync in the middle of saving (about 5,100 saves): nothing lost, nothing damaged (`kit/hk_store.h`) |
+| A real power cut | once, while alarms were being written: the program ran again 12 s after the power came back, and recipes, history and log were whole |
 
 ## Known limits
 

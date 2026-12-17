@@ -3,6 +3,7 @@
   "note": "Needs a FAT32 stick in the panel. Adds one LOG_... file to it; nothing else on the stick is touched.",
   "source": "examples/datalog/datalog.c",
   "app": "datalog",
+  "ready": "datalog: ready",
   "plc": { "ip": "192.168.3.200", "port": 2000 },
   "watch": { "D100": null },
   "steps": [

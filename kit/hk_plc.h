@@ -209,6 +209,25 @@ HK int plc_beat_reg = -1;
 HK volatile long long plc_ui_at;           /* when the main loop last came round; hk_main() sets it */
 HK void plc_heartbeat(int d) { plc_beat_reg = d; }
 
+/* ---- a longer exchange that nothing may come between, e.g. a recipe (hk_recipe.h): fn runs once
+ * on the comm thread, between two polls, and uses mb_write(), mb_write_words() and mb_read(). It
+ * must end by itself within a few seconds: nothing else is read meanwhile. -1 = one is already
+ * waiting, or there is no PLC (--local). */
+typedef void (*HkPlcTask)(int fd);
+HK HkPlcTask plc_task;
+
+HK int plc_run(HkPlcTask fn)
+{
+    int r = -1;
+    pthread_mutex_lock(&plc_mx);
+    if (!plc_local && !plc_task) {
+        plc_task = fn; r = 0;
+        if (plc_cv_ok) pthread_cond_signal(&plc_cv);
+    }
+    pthread_mutex_unlock(&plc_mx);
+    return r;
+}
+
 HK int plc_pop_write(HkWrite *w)
 {
     int got = 0;
@@ -590,6 +609,24 @@ HK int mb_write(int fd, HkWrite w, int quiet)     /* quiet: log only a success *
     return e;
 }
 
+/* Write cnt D words from D start on in one request (FC16), so the PLC takes them together. */
+#define MB_MAXWORDS 120
+HK int mb_write_words(int fd, int start, int cnt, const uint16_t *v)
+{
+    uint8_t q[7 + 2 * MB_MAXWORDS + 2], r[16];
+    int addr = plc_base('D') + start;
+    if (cnt < 1 || cnt > MB_MAXWORDS) return MB_BADREPLY;
+    q[0] = (uint8_t)plc_station; q[1] = 16;
+    q[2] = (uint8_t)(addr >> 8); q[3] = (uint8_t)addr;
+    q[4] = 0; q[5] = (uint8_t)cnt; q[6] = (uint8_t)(2 * cnt);
+    for (int i = 0; i < cnt; i++) { q[7 + 2 * i] = (uint8_t)(v[i] >> 8); q[8 + 2 * i] = (uint8_t)v[i]; }
+    int e = mb_xfer(fd, q, 7 + 2 * cnt, r, 8, PLC_TIMEOUT_MS + 2 * cnt);
+    if (e > 0 && memcmp(q + 2, r + 2, 4) != 0) e = MB_BADREPLY;
+    plc_count(e);
+    if (e != MB_NOLINK) printf("modbus FC16 addr %d, %d words -> %s\n", addr, cnt, e > 0 ? "ok" : mb_err(e));
+    return e;
+}
+
 /* The zeros owed by push-and-hold buttons. What fails stays owed; the first one the PLC does
  * not answer ends the round, and the next round starts after it. */
 HK void plc_send_owed(int fd)
@@ -673,6 +710,15 @@ HK void *plc_comm_thread(void *arg)
         long long t0 = now_ms(), worst = 0;
         int failed = 0;
         plc_send_writes(fd);
+        pthread_mutex_lock(&plc_mx);
+        HkPlcTask task = plc_task;
+        pthread_mutex_unlock(&plc_mx);
+        if (task) {
+            task(fd);
+            pthread_mutex_lock(&plc_mx);
+            plc_task = NULL;
+            pthread_mutex_unlock(&plc_mx);
+        }
         plc_send_beat(fd);
         for (int b = 0; b < nb; b++) {
             long long t1 = now_ms();
@@ -684,7 +730,7 @@ HK void *plc_comm_thread(void *arg)
 
         long long until = t0 + PLC_POLL_MS;
         pthread_mutex_lock(&plc_mx);
-        while (plc_wq_tail == plc_wq_head && !plc_owed_new) {
+        while (plc_wq_tail == plc_wq_head && !plc_owed_new && !plc_task) {
             long long left = until - now_ms();
             if (left <= 0) break;
             struct timespec ts;
@@ -764,6 +810,13 @@ HK int sim_answer(const uint8_t *q, uint8_t *r)
         memcpy(r, q, 6); len = 6;
         break;
     }
+    case 16:
+        if (val < 1 || val > 123 || q[6] != 2 * val) { exc = 3; break; }
+        for (int i = 0; i < val && !exc; i++) if (!sim_reg(addr + i)) exc = 2;
+        if (exc) break;
+        for (int i = 0; i < val; i++) *sim_reg(addr + i) = (uint16_t)(q[7 + 2 * i] << 8 | q[8 + 2 * i]);
+        memcpy(r, q, 6); len = 6;
+        break;
     default:
         exc = 1;
     }

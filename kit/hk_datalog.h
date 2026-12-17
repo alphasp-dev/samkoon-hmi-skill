@@ -9,12 +9,20 @@
  * an empty cell, never the old value or 0.
  *
  * The rows are in a ring in RAM: when it is full the oldest go. It is a file in /tmp, so the log
- * survives a crash, a hang and a new build of the program; switching the unit off or restarting
- * it ends the log. 24 hours at 1 s take 3.3 MB of RAM and make a CSV of about 6 MB with 8 values.
+ * survives a crash, a hang and a new build of the program. 24 hours at 1 s take 3.3 MB of RAM and
+ * make a CSV of about 6 MB with 8 values.
+ *
+ *   log_keep(60);                                 before log_start(): survive a power cut too
+ *
+ * writes the new rows to the flash every 60 s (at least 10), so at most the last minute is lost.
+ * It needs as much room on /user_data as in RAM, and writes 3.5 MB a day at 1 s.
+ *
+ * hk_trend.h draws curves from the log.
  */
 #ifndef HK_DATALOG_H
 #define HK_DATALOG_H
 #include "hk_plc.h"
+#include "hk_store.h"
 
 #define LOG_MAXCOL 16
 
@@ -31,7 +39,8 @@ typedef struct { uint32_t magic, layout, cap, pad; uint64_t total; HkLogRow row[
 HK pthread_mutex_t log_mx = PTHREAD_MUTEX_INITIALIZER;
 HK HkLogRing *log_ring;
 HK const HkLogCol *log_col;
-HK int log_ncol, log_period;
+HK int log_ncol, log_period, log_keep_s, log_fd = -1, log_turn;
+HK uint64_t log_kept;              /* rows that are on the flash */
 
 /* How many rows there are and when the oldest was taken (the unit's clock). */
 HK long long log_rows(time_t *first)
@@ -77,6 +86,80 @@ HK void *log_thread(void *arg)
     return NULL;
 }
 
+/* ---- the copy on the flash: two headers in turn, then the rows at the same places as in RAM. The
+ * rows go first and the header only when they are there, so a header never counts a row that is
+ * not. The header that is being written when the power goes is not the one that was valid. */
+typedef struct { uint32_t magic, layout, cap, crc; uint64_t total; } HkLogHead;
+#define LOG_ROWS_AT 8192
+HK void log_keep(int seconds) { log_keep_s = seconds < 10 ? 10 : seconds; }
+
+HK int log_head_ok(const HkLogHead *h)
+{
+    HkLogHead t = *h;
+    t.crc = 0;
+    return h->magic == 0x31474F4C && store_crc(0, &t, sizeof t) == h->crc;
+}
+
+HK int log_flush(void)
+{
+    pthread_mutex_lock(&log_mx);
+    uint64_t end = log_ring->total, cap = log_ring->cap, k = log_kept;
+    pthread_mutex_unlock(&log_mx);
+    if (end == k) return 0;
+    if (end - k > cap) k = end - cap;
+    while (k < end) {                                  /* a mapped file: no copy needed, and a row does not change */
+        uint64_t slot = k % cap, n = end - k < cap - slot ? end - k : cap - slot;
+        if (pwrite(log_fd, &log_ring->row[slot], (size_t)n * sizeof(HkLogRow), (off_t)(LOG_ROWS_AT + slot * sizeof(HkLogRow))) != (ssize_t)(n * sizeof(HkLogRow))) return -1;
+        k += n;
+    }
+    if (fdatasync(log_fd) < 0) return -1;
+    HkLogHead h = { log_ring->magic, log_ring->layout, log_ring->cap, 0, end };
+    h.crc = store_crc(0, &h, sizeof h);
+    if (pwrite(log_fd, &h, sizeof h, log_turn * 4096) != (ssize_t)sizeof h || fdatasync(log_fd) < 0) return -1;
+    log_turn ^= 1;
+    log_kept = end;
+    return 0;
+}
+
+HK void *log_keeper(void *arg)
+{
+    int told = 0;
+    (void)arg;
+    for (;; sleep((unsigned)log_keep_s)) {             /* at once too: a program restarted again and again would never get there */
+        int bad = log_flush() < 0;
+        if (bad && !told) printf("datalog: cannot write to the flash: %s\n", strerror(errno));
+        told = bad;
+    }
+    return NULL;
+}
+
+/* After a start of the unit the ring in RAM is empty: fill it from the flash. */
+HK void log_restore(void)
+{
+    char path[128];
+    HkLogHead h[2], *b = NULL;
+    int dir = store_dir();
+    log_fd = dir < 0 ? -1 : open(store_path("datalog", path, sizeof path), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+    if (log_fd < 0) { printf("datalog: no copy on the flash: %s\n", strerror(errno)); return; }
+    fsync(dir);
+    close(dir);
+    for (int i = 0; i < 2; i++)
+        if (pread(log_fd, &h[i], sizeof h[i], i * 4096) == (ssize_t)sizeof h[i] && log_head_ok(&h[i]) && h[i].layout == log_ring->layout &&
+            h[i].cap == log_ring->cap && (!b || h[i].total > b->total)) b = &h[i];
+    if (!b) { if (ftruncate(log_fd, 0) < 0) perror(path); log_kept = 0; return; }
+    log_turn = b == &h[0];                             /* the newest header is not the next one to be written */
+    if (log_ring->total >= b->total) { log_kept = b->total; return; }       /* only the program was restarted */
+    size_t n = (size_t)(b->total < b->cap ? b->total : b->cap) * sizeof(HkLogRow), got = 0;
+    for (ssize_t r; got < n && (r = pread(log_fd, (char *)log_ring->row + got, n - got, (off_t)(LOG_ROWS_AT + got))) > 0; ) got += (size_t)r;
+    if (got != n) { printf("datalog: the copy on the flash is short, not used\n"); memset(log_ring->row, 0, n); log_kept = 0; return; }
+    /* Rows that were written over the oldest ones just before the power went, with no header yet:
+     * they are newer than the newest row that counts. Empty them. */
+    uint32_t last = log_ring->row[(b->total - 1) % b->cap].t;
+    if (b->total > b->cap)
+        for (uint64_t k = b->total - b->cap; k < b->total - b->cap / 2 && log_ring->row[k % b->cap].t > last; k++) memset(&log_ring->row[k % b->cap], 0, sizeof(HkLogRow));
+    log_ring->total = log_kept = b->total;
+}
+
 HK int log_start(const HkLogCol *cols, int n, int period_ms, int hours)
 {
     char path[96];
@@ -98,9 +181,11 @@ HK int log_start(const HkLogCol *cols, int n, int period_ms, int hours)
         r->magic = 0x31474F4C; r->layout = h; r->cap = cap; r->total = 0;
     }
     log_ring = r; log_col = cols; log_ncol = n; log_period = period_ms;
+    if (log_keep_s) log_restore();
     printf("datalog: %d values every %d ms, room for %u rows, %lld kept from before\n", n, period_ms, cap, log_rows(NULL));
     if (pthread_create(&t, NULL, log_thread, NULL) != 0) { fprintf(stderr, "datalog: no thread\n"); return -1; }
     pthread_detach(t);
+    if (log_fd >= 0 && pthread_create(&t, NULL, log_keeper, NULL) == 0) pthread_detach(t);
     return 0;
 }
 
@@ -122,7 +207,7 @@ HK int log_csv(FILE *f, void *arg)
         int gone = log_ring->total > cap && k < log_ring->total - cap;     /* overwritten meanwhile */
         r = log_ring->row[k % cap];
         pthread_mutex_unlock(&log_mx);
-        if (gone) continue;
+        if (gone || !r.t) continue;
         struct tm tm;
         time_t t = (time_t)r.t;
         char s[32];

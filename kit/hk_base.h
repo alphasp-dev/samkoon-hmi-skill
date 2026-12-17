@@ -58,6 +58,9 @@
 #define C_T500  RGB(0x14, 0xB8, 0xA6)
 #define C_T900  RGB(0x13, 0x4E, 0x4A)
 #define C_T950  RGB(0x04, 0x2F, 0x2E)
+#define C_A400  RGB(0xF8, 0x71, 0x71)   /* red is for alarms only: text, */
+#define C_A700  RGB(0xB9, 0x1C, 0x1C)   /* ... a button, */
+#define C_A900  RGB(0x5F, 0x17, 0x17)   /* ... the band behind it */
 #endif
 
 HK const char *hk_name = "hmikit";     /* program name for log lines; hk_main() sets it */

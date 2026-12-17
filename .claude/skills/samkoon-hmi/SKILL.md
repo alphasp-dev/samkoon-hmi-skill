@@ -1,6 +1,6 @@
 ---
 name: samkoon-hmi
-description: Run custom C programs on a Samkoon HMI (SigmaStar SSC020A units such as the SK-102QS-G) with this folder - identify a unit, back it up, build with SKTool's bundled compiler, deploy over telnet, boot the program through the launcher override, test with injected taps, screenshots and read-only PLC reads, and revert. Use whenever the task touches a Samkoon HMI's shell, its framebuffer or touch screen, the hmikit headers in kit/, the examples, the launcher, or tools/.
+description: Run custom C programs on a Samkoon HMI (SigmaStar SSC020A units such as the SK-102QS-G) with this folder - identify a unit, back it up, build with SKTool's bundled compiler, deploy over telnet, boot the program through the launcher override, test with injected taps, screenshots and read-only PLC reads, add recipes, alarms and trends, make the panel an MQTT gateway for the PLC, and revert. Use whenever the task touches a Samkoon HMI's shell, its framebuffer or touch screen, the hmikit headers in kit/, the examples, the launcher, or tools/.
 ---
 
 # Working on a Samkoon HMI
@@ -24,7 +24,7 @@ for the rest of the conversation for that unit; you need not repeat the question
 - **Look before you overwrite or delete** anything on the unit: `ls -l`, `md5sum`, and keep a
   copy in `/user_data/bak/` with a dated name before replacing a file you did not create.
 - **Never write a PLC output (Y)** from a test, and only write PLC addresses the user has
-  said are free. The examples write M100, M101, M102, D100, D102 and D500 only. Put what a test
+  said are free. The examples write M100, M101, M102, D100, D102, D500 and D510 to D515 only. Put what a test
   wrote back afterwards, and confirm with a PC read.
 - **MQTT is a settings file, never code in the program** ([docs/mqtt.md](../../../docs/mqtt.md)). The
   screen is C; the broker, the topics and the payload go in `gateway.json`, sent with
@@ -40,6 +40,18 @@ for the rest of the conversation for that unit; you need not repeat the question
 - **Stop only processes you started**, by name or pid.
 - **A push-and-hold button uses `hold_bit()`**, never two `put_value()` calls, and its address goes
   in `plc_momentary()` when nothing else writes it ([docs/modbus.md](../../../docs/modbus.md)).
+- **Recipes, alarms and trends come from the kit** ([recipes.md](../../../docs/recipes.md),
+  [alarms.md](../../../docs/alarms.md), [trends.md](../../../docs/trends.md)): copy `examples/batch` and change
+  its tables, do not write them again. Three things to settle with the user: the PLC's program starts a
+  batch only while the recipe's number register is not 0; every limit alarm gets a `back` value apart
+  from its `limit`; an alarm's number is never given to another alarm. An alarm on the panel informs: what
+  must stop the machine belongs in the PLC.
+- **Never fall back to old or first values in silence.** When something kept on the flash cannot be read
+  or saved, the operator must see it on the screen (`recipe_health()` for recipes; `store_load()` returns
+  -2 and sets `store_older`): a first value looks like any other number and goes to the machine.
+- **Test alarms without sound**: `alarm_start(..., 0)` until the screen works. An alarm beeps until a
+  person acknowledges it, and the people near the panel did not ask for that. Tell them before you turn
+  it on.
 - **Not for a customer's machine.** A button held while the link drops stays on in the PLC until
   the link is back (`units/sk-102qs-g.md` → Known limits). Never let a button on the screen stand
   in for an emergency stop.
@@ -64,7 +76,7 @@ $h = Connect-Hmi <ip>; if (-not $h) { 'no answer' }
    copy. Tell the user where the files are on the PC.
 3. **Build** with `.\build.ps1 <path>.c` from this folder. Note the md5 it prints. Fix
    every `-Wall` warning. A new program goes in `examples/<name>/<name>.c` and starts from
-   `examples/minimal` or `examples/pump`.
+   `examples/minimal`, `examples/pump`, or `examples/batch` when it has recipes, alarms or a trend.
 4. **Run by hand first**, from `/tmp` (RAM, gone at reboot): `Push-HmiFile … -Executable`,
    start it in the background with its log in `/tmp`. If the launcher already runs another
    kit program, that program and yours fight over the screen: pause it with `kill -STOP`,
@@ -106,6 +118,13 @@ $h = Connect-Hmi <ip>; if (-not $h) { 'no answer' }
   `$pid` is read-only (it is PowerShell's own process id).
 - Someone may be using the panel while you test: read the app's log for touches you did not
   inject before you decide a tap misbehaved.
+- **A person may be on the panel over VNC while you work.** Installing a build or restarting the panel
+  cuts their picture, so say so first; their clicks are touches in the log like any other.
+- **Before a test that writes to a USB stick, ask that nobody pulls it**, and leave the files you did not
+  make alone. Without a stick, `mkdir -p /tmp/udisk; mount -t tmpfs tmpfs /tmp/udisk` stands in for one;
+  `umount` and `rmdir` it before the real stick goes in, or the stick is mounted over it.
+- A value from the keypad, MQTT or a CSV file goes through the item's limits (`recipe_set()` does it).
+  Put a limit on every number an operator can type.
 - After a reboot the first Modbus TCP connect may fail with "Network unreachable" while the
   link comes up; the next attempt, 1 s later, should connect.
 - A dark screen may only be switched off: `grep gpio-52 /sys/kernel/debug/gpio` (`hi` = lit, on the

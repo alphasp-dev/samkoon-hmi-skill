@@ -28,7 +28,7 @@ The app may change `app.screen_off_s` while it runs.
 - **There is no brightness to set on the SK-102QS-G.** The backlight is on or off.
 - **The program keeps running while the screen is dark**: the PLC is still read. Call
   `panel_wake()` when an alarm appears, or nobody will see it.
-- **Nothing is stored.** Save the settings yourself if they must survive a restart.
+- **Nothing is stored.** Save the settings with `kit/hk_store.h` if they must survive a restart.
 
 ## How it works on the SK-102QS-G
 

@@ -117,6 +117,10 @@ HK void panel_wake(const char *why)
     printf("%s: panel: screen on, woken by %s\n", hk_name, why);
 }
 
+/* The same from another thread (the alarms'): the main loop does it at its next turn, within 1 s. */
+HK const char *volatile pn_wake_why;
+HK void panel_wake_soon(const char *why) { pn_wake_why = why; }
+
 /* Switch the backlight off now, e.g. to wipe the glass. 0, or -1 when this unit cannot. */
 HK int panel_off(void)
 {
@@ -139,6 +143,7 @@ HK void pn_start(void)
 HK long long pn_poll(long long wait, int off_s, int held)
 {
     long long t = now_ms();
+    if (pn_wake_why) { panel_wake(pn_wake_why); pn_wake_why = NULL; }
     if (held) pn_active = t;
     if (off_s <= 0 || pn_dark) return wait;
     long long due = pn_active + off_s * 1000LL;
