@@ -23,7 +23,7 @@
 ## เริ่มต้น
 
 1. ดาวน์โหลด zip จาก [หน้า Releases](https://github.com/alphasp-dev/samkoon-hmi-skill/releases/latest) แล้วแตกไฟล์ จากนั้นเปิด PowerShell ในโฟลเดอร์ที่ได้
-2. ไฟล์ที่ดาวน์โหลดมา Windows อาจไม่ให้รันสคริปต์ ปลดล็อกครั้งเดียวด้วย
+2. ไฟล์ที่ดาวน์โหลดมา Windows อาจไม่ให้รันสคริปต์ (ขึ้นว่า `running scripts is disabled` หรือ `is not digitally signed`) ปลดล็อกครั้งเดียวด้วย
 
    ```powershell
    Get-ChildItem -Recurse | Unblock-File
@@ -69,7 +69,7 @@ rm /samkoon/samkoonhmi_launch.sh; reboot
 | โฟลเดอร์ | คืออะไร |
 |---|---|
 | `.claude/skills/samkoon-hmi/` | skill ที่บอก Claude เรื่องลำดับงาน ข้อห้าม และกับดักที่เคยเจอ |
-| `examples/` | `minimal` หลอดเดียว เริ่มที่นี่, `pump` หน้าปั๊มเติมน้ำภาษาไทย, `panel` หน้าตั้งค่าการปิดจอเมื่อไม่แตะ และเสียงกดปุ่ม, `datalog` บันทึกค่าจาก PLC ลง USB, `batch` ถังผสมที่มีสูตร กราฟ และการเตือน, `gateway` เกตเวย์ PLC กับ MQTT, `showcase` สามหน้าจอรวมภาพ 3D |
+| `examples/` | `minimal` หลอดเดียว เริ่มที่นี่, `pump` หน้าปั๊มเติมน้ำภาษาไทย, `light` ไฟสัญญาณ 3 สี ขั้นตอน จำนวนรอบ และปุ่ม AUTO / Manual, `panel` หน้าตั้งค่าการปิดจอเมื่อไม่แตะ และเสียงกดปุ่ม, `datalog` บันทึกค่าจาก PLC ลง USB, `batch` ถังผสมที่มีสูตร กราฟ และการเตือน, `gateway` เกตเวย์ PLC กับ MQTT, `showcase` สามหน้าจอรวมภาพ 3D |
 | `kit/` | hmikit ชุดคำสั่งวาดจอ ข้อความไทย ทัชสกรีน Modbus, MQTT, Recipe, Alarm, Trend และบันทึกลง USB |
 | `tools/` | เครื่องมือบน PC: ส่งไฟล์ ถ่ายภาพหน้าจอ อ่าน PLC (อ่านอย่างเดียว) และรันไฟล์ทดสอบ |
 | `tests/` | ไฟล์ทดสอบตัวอย่าง |

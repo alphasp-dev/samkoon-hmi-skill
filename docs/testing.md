@@ -70,7 +70,8 @@ came out with a broken blade, 2026-12-17; the panel itself was fine). For a clea
 freeze your own program for the copy: `killall -STOP APP`, `Get-HmiScreen`, `killall -CONT APP`.
 Frozen for about 1 s, it misses a reply and the log shows `closed (short reply)` and a
 reconnect; that is the freeze, not a fault. Keep it under 10 s: the launcher kills a program that
-gives no sign of life for longer ([launcher.md](launcher.md) → When a program hangs).
+gives no sign of life for longer, unless its `/tmp/APP.alive` is moved aside first
+([launcher.md](launcher.md) → When a program hangs).
 
 ## A PLC that goes silent
 

@@ -71,6 +71,15 @@ alone.
   was built with a kit from before 2026-12-17.
 - A program you start by hand is not watched either, so a debugger can stop it for as long as
   you like.
+- **To pause the launched program for longer than 10 s**, for instance to run another program
+  by hand on its screen: `kill -STOP PID; mv /tmp/APP.alive /tmp/APP.alive.off`, and to resume
+  `mv /tmp/APP.alive.off /tmp/APP.alive; kill -CONT PID`. With no file the launcher does not
+  look, and the program keeps the file open, so it writes to the moved file again and the watch
+  picks it up. **Do not delete the file**: the program then writes to a deleted file, and stays
+  unwatched until it restarts. Seen 2026-12-23: a showcase paused with `kill -STOP` for about
+  15 s was killed and started again; with its file deleted it was left alone, but unwatched
+  from then on; on a program started by hand, the count went on at the usual path once the
+  file was moved back.
 
 ## Installing it
 

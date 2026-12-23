@@ -87,9 +87,12 @@ $h = Connect-Hmi <ip>; if (-not $h) { 'no answer' }
    `examples/minimal`, `examples/pump`, or `examples/batch` when it has recipes, alarms or a trend.
 4. **Run by hand first**, from `/tmp` (RAM, gone at reboot): `Push-HmiFile … -Executable`,
    start it in the background with its log in `/tmp`. If the launcher already runs another
-   kit program, that program and yours fight over the screen: pause it with `kill -STOP`,
-   inject no taps while it is paused (it would act on them when resumed), then `kill -CONT`
-   and make it redraw (switch tabs and back).
+   kit program, that program and yours fight over the screen: pause it with `kill -STOP PID`,
+   inject no taps while it is paused (it would act on them when resumed), then `kill -CONT PID`
+   and make it redraw (switch tabs and back). The launcher kills its program after 10 s paused:
+   for longer, also `mv /tmp/APP.alive /tmp/APP.alive.off`, and move it back before
+   `kill -CONT`. Never delete that file ([docs/launcher.md](../../../docs/launcher.md) → When a
+   program hangs).
 5. **Test** ([docs/testing.md](../../../docs/testing.md)): `--tap X Y` / `--drag` with any
    kit binary, the app's log, `Get-HmiScreen`, and `Read-SamkoonPlc` from the PC for every
    write. Look at each screenshot. Test the failure case too: a PLC address where nothing
@@ -114,8 +117,9 @@ $h = Connect-Hmi <ip>; if (-not $h) { 'no answer' }
 
 - Files pushed with `nc` arrive as mode 644: `Permission denied` means `chmod 755` was
   skipped (`Push-HmiFile -Executable` does it).
-- `running scripts is disabled` on the PC: Windows blocks downloaded scripts. In this folder run
-  `Get-ChildItem -Recurse | Unblock-File`, and once `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+- `running scripts is disabled`, or `… is not digitally signed`, on the PC: Windows blocks scripts that came
+  in a downloaded zip (README step 2). In this folder run `Get-ChildItem -Recurse | Unblock-File`, and once
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`. The second message means only the first command is missing.
 - A running binary cannot be overwritten (`Text file busy`): push under a new name and `mv`.
 - A Samkoon PLC's Modbus TCP slave answered on **port 2000**, not 502 (the kit's default).
   Pass `--tcp IP:2000`.
