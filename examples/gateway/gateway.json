@@ -29,7 +29,8 @@
     },
     {
       "topic": "factory/line1/commands",
-      "onChange": true,               // only when one of them changes
+      "everyMs": 1000,                // every second, so that a page opened later gets them too
+      "onChange": true,               // and at once when one of them changes
       "payload": { "start": "M100", "valve": "M101" }
     }
   ],

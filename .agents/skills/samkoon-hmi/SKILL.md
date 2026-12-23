@@ -46,8 +46,9 @@ for the rest of the conversation for that unit; you need not repeat the question
 - **Stop only processes you started**, by name or pid.
 - **A push-and-hold button uses `hold_bit()`**, never two `put_value()` calls, and its address goes
   in `plc_momentary()` when nothing else writes it ([docs/modbus.md](../../../docs/modbus.md)).
-- **A web dashboard is written from `gateway.json` by the rules in [docs/mqtt.md](../../../docs/mqtt.md) → A
-  dashboard for it**, not from memory. Say at the end which of its faults you caused and which are left.
+- **A web dashboard, from `gateway.json` or for an HMI that runs a SKTool project, follows the rules in
+  [docs/mqtt.md](../../../docs/mqtt.md) → A dashboard for it**, not your memory. Say at the end which of its
+  faults you caused and which are left.
 - **Recipes, alarms and trends come from the kit** ([recipes.md](../../../docs/recipes.md),
   [alarms.md](../../../docs/alarms.md), [trends.md](../../../docs/trends.md)): copy `examples/batch` and change
   its tables, do not write them again. Three things to settle with the user: the PLC's program starts a
