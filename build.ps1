@@ -8,6 +8,8 @@
 #   2. Its binutils `ld` is a 143-byte Cygwin symlink stub; collect2 spins forever
 #      trying to resolve it                                       -> -fuse-ld=bfd
 # The output is a STATIC binary, so it does not depend on the device's glibc 2.30.
+# Mbed TLS is linked in only for a program with #define HK_TLS before hk.h (MQTT over TLS,
+# docs/mqtt.md); its libraries come built in kit/third_party/mbedtls.
 #
 # Usage (from the repository root):
 #   .\build.ps1 examples\showcase\showcase.c         # -> examples\showcase\showcase
@@ -43,12 +45,19 @@ $tcWin = $fso.GetFolder($tcDir).ShortPath
 $tc    = $tcWin -replace '\\', '/'
 $gcc   = Join-Path $tcWin 'bin\arm-unknown-linux-musleabihf-gcc.exe'
 
+# Mbed TLS (kit/third_party/mbedtls), for a program that defines HK_TLS before hk.h. A program
+# without HK_TLS gets none of it: the linker takes nothing from a library that no code calls.
+$mbDir = Join-Path $PSScriptRoot 'kit\third_party\mbedtls'
+if (-not (Test-Path (Join-Path $mbDir 'lib\libmbedtls.a'))) { throw "no Mbed TLS libraries in $mbDir\lib (tools\Build-MbedTls.ps1 builds them)" }
+$mb = $fso.GetFolder($mbDir).ShortPath -replace '\\', '/'     # quoted below: a folder may have no short name
+
 $argList = @(
   '-static', '-O2', '-march=armv7-a', "-mfpu=$Fpu", '-mfloat-abi=hard', '-Wall',
   '-fuse-ld=bfd', "-B$tc/arm-unknown-linux-musleabihf/bin/",
   '--sysroot', "$tc/arm-unknown-linux-musleabihf/sysroot",
-  '-isystem', "$tc/include",
-  '-o', $Out, $srcName
+  '-isystem', "$tc/include", '-I', "`"$mb/include`"",
+  '-o', $Out, $srcName,
+  "-L`"$mb/lib`"", '-lmbedtls', '-lmbedx509', '-lmbedcrypto'
 ) -join ' '
 
 $psi = New-Object Diagnostics.ProcessStartInfo $gcc, $argList

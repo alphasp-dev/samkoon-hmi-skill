@@ -1,2 +1,8 @@
 # Shell scripts run on the HMI: BusyBox sh fails on CRLF line endings
 *.sh text eol=lf
+
+# The Mbed TLS libraries (kit/third_party/mbedtls/lib)
+*.a binary
+
+# The broker server's files (broker/): copied to Linux as they are
+broker/** text eol=lf

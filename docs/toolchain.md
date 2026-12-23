@@ -43,8 +43,13 @@ The command it runs:
 arm-unknown-linux-musleabihf-gcc -static -O2 -march=armv7-a -mfpu=neon-vfpv4 \
   -mfloat-abi=hard -Wall -fuse-ld=bfd -B<tc>/arm-unknown-linux-musleabihf/bin/ \
   --sysroot <tc>/arm-unknown-linux-musleabihf/sysroot -isystem <tc>/include \
-  -o app app.c
+  -I kit/third_party/mbedtls/include -o app app.c \
+  -L kit/third_party/mbedtls/lib -lmbedtls -lmbedx509 -lmbedcrypto
 ```
+
+The Mbed TLS libraries are always on the line; only a program built with `HK_TLS` takes anything
+from them ([mqtt.md](mqtt.md), "TLS"). `tools/Build-MbedTls.ps1` builds them again from a release
+tarball (`kit/third_party/mbedtls/README.md`).
 
 ## Using it
 

@@ -38,7 +38,10 @@ be silenced.
 
 - **`limit` and `back` should differ.** With 800 and 780 the alarm comes above 80.0 and goes at 78.0 or
   less. Equal numbers let a value that hovers at the limit come and go all day.
-- **`delay_ms`** is how long the condition must last. `ALM_NO_PLC` waits 3 s by itself.
+- **`delay_ms`** is how long the condition must last. `ALM_NO_PLC` waits 3 s by itself, and after the
+  program starts it waits up to 30 s (`ALM_START_GRACE`) for the PLC's first answer: the panel's network
+  comes up about 10 s after the program, so without this every power-on brought the alarm and its beeps.
+  A PLC that is really missing at power-on still brings it, about 33 s after the start.
 - The PLC is read every 100 ms, so a bit that is on for less can be missed. Let the PLC hold it.
 - While the PLC does not answer nothing is known: no alarm comes or goes, except `ALM_NO_PLC`.
 - A new alarm lights a dark screen.

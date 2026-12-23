@@ -31,12 +31,16 @@ for the rest of the conversation for that unit; you need not repeat the question
   `tools/Set-HmiGateway.ps1`. The user decides the payload and what MQTT may write: put only
   addresses they named under `subscribe`, with a range on every D. Ask before sending anything to
   a broker outside their network, and keep their broker's password out of git and out of messages.
+  A broker outside their network takes TLS: `"tls": true` under `broker` (plus `"ca"` for their own CA),
+  and `#define HK_TLS` before `#include "hk.h"` in the program, or the settings file is refused.
 - **Never kill `watchdog`** once it holds `/dev/watchdog`: the unit may reset.
 - **Never use `/dev/ttyS0`** for a PLC: it is the console.
 - **Keep shell command lines under about 1 KB**: the unit's telnet cuts longer ones, and
   the tail of the command is silently lost. `Invoke-Hmi` refuses over 900 characters.
 - **Telnet is root with no password.** Use it only on the user's own unit and network, and never
   make the unit reachable from the internet.
+- **The kit needs the Ethernet cable.** On a USB cable the PC sees only Samkoon's download
+  device, not a network link ([docs/architecture.md](../../../docs/architecture.md)).
 - **Stop only processes you started**, by name or pid.
 - **A push-and-hold button uses `hold_bit()`**, never two `put_value()` calls, and its address goes
   in `plc_momentary()` when nothing else writes it ([docs/modbus.md](../../../docs/modbus.md)).
@@ -75,7 +79,11 @@ $h = Connect-Hmi <ip>; if (-not $h) { 'no answer' }
    `/user_data/bak/`, pull both with `Save-HmiFile`, require `Match: True`, delete the `/tmp`
    copy. Tell the user where the files are on the PC.
 3. **Build** with `.\build.ps1 <path>.c` from this folder. Note the md5 it prints. Fix
-   every `-Wall` warning. A new program goes in `examples/<name>/<name>.c` and starts from
+   every `-Wall` warning. The sources are UTF-8 without a BOM: Windows PowerShell 5.1's
+   `Get-Content` reads such a file as the ANSI code page, so a copy made with
+   `Get-Content | Set-Content` shows every Thai string as garbage on the panel. Make variants
+   with the Edit tool, or read with `-Encoding UTF8`, and `diff` the copy against the original.
+   A new program goes in `examples/<name>/<name>.c` and starts from
    `examples/minimal`, `examples/pump`, or `examples/batch` when it has recipes, alarms or a trend.
 4. **Run by hand first**, from `/tmp` (RAM, gone at reboot): `Push-HmiFile … -Executable`,
    start it in the background with its log in `/tmp`. If the launcher already runs another
@@ -137,3 +145,7 @@ $h = Connect-Hmi <ip>; if (-not $h) { 'no answer' }
 - On a LAN with no internet the unit sets its own network up again about every 30 minutes and every
   TCP connection drops; the kit reconnects by itself. Do not take a short NO ANSWER on that schedule
   for a bug in the program.
+- A broker on the internet needs a way out, and the unit's LAN usually has none (no gateway or DNS:
+  the gateway logs "the broker's name was not found (DNS)"). Ask the user how the unit reaches the
+  internet, and do not change its network settings yourself; telnet and VNC answer on every network the
+  unit joins (docs/architecture.md → WiFi).

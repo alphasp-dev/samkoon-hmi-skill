@@ -57,12 +57,25 @@ the kit brings its own MQTT ([mqtt.md](mqtt.md)), data log ([usb.md](usb.md)), r
 Telnet on port 23 logs in as `root` with no password, and that is how the tools here work. Anyone on the same
 network can do the same, so keep the HMI on a network you control and never reachable from the internet.
 
+Telnet needs the Ethernet cable. With a USB-A to USB-C cable to a Windows PC, the SK-102QS-G shows up as
+Samkoon's own download device ("SK60 HMI", USB id `5345:5289`, on the driver SKTool installs), not as a
+network adapter, so the tools here have nothing to connect to over USB.
+
 ## The network restarts every 30 minutes
 
 On a LAN with no way to the internet, the unit sets its own network up again about every 30 minutes, and
 every open TCP connection drops. It also does so within about 20 s of an Ethernet cable being plugged back in.
 The kit's Modbus link reconnects by itself. A program has to live with it: reconnect at once, and do not take a
 short NO ANSWER on that schedule for a fault of its own.
+
+## WiFi
+
+Samkoon's USB WiFi dongle (the one sold with the `-G` models, 2.4 GHz) works under the launcher: on
+2026-12-23 an SK-102QS-G on an office WiFi sent its internet traffic over WiFi and kept the PLC on the
+Ethernet port. How to join a network from the shell is not in this release.
+
+Telnet (root, no password) and VNC answer on the WiFi network too, so put the unit only on a network you
+control.
 
 ## Going back
 

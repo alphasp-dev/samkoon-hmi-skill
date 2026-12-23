@@ -130,5 +130,5 @@ The 70 s cases are not explained. **Allow 70 s before deciding a unit is unreach
 
 - Does the watchdog reset the unit when nothing holds it? Untested; the template feeds it.
   Test only with telnet open and the revert command ready.
-- What does an HMIManager **Download** do on a unit with this launcher? Not tested. Revert first,
-  then download.
+- What does an SKTool or HMIManager **Download** do on a unit with this launcher? Over a USB cable
+  it did not go through (one try). Over the LAN it is not tested. Revert first, then download.

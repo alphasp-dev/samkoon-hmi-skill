@@ -20,6 +20,8 @@
  * for less than that can be missed, so let the PLC's program hold it.
  *
  * While the PLC does not answer nothing is known, so no alarm comes or goes, except ALM_NO_PLC.
+ * That one waits 3 s, and after a start up to 30 s for the PLC's first answer, because the panel's
+ * network comes up about 10 s after the program: otherwise every power-on would bring it.
  * A new alarm lights a dark screen. Every address must also be in the app's plc_watch() list.
  *
  * The number (1 to 999) is what the history knows an alarm by: keep it when the text changes, and
@@ -42,6 +44,9 @@
 #define ALM_TEXT 100               /* bytes; a Thai letter is 3 */
 #ifndef ALM_BEEP_EVERY
 #define ALM_BEEP_EVERY 2000        /* ms from beep to beep while an alarm waits */
+#endif
+#ifndef ALM_START_GRACE
+#define ALM_START_GRACE 30000      /* ms: after a start, ALM_NO_PLC waits for the first answer this long */
 #endif
 
 enum { ALM_ON, ALM_OFF, ALM_ABOVE, ALM_BELOW, ALM_NO_PLC };
@@ -92,6 +97,8 @@ HK HkAlmLine *alm_hist;            /* one line an occurrence, a ring by alm_nhis
 HK unsigned alm_nhist, alm_ver;
 HK int alm_fd = -1;
 HK long long alm_quiet;            /* no beeps before this, on now_ms()'s clock */
+HK long long alm_t0;               /* when alarm_start() ran, on the same clock */
+HK int alm_linked;                 /* the PLC has answered since then */
 
 HK uint32_t alm_crc(const HkAlmRec *r)
 {
@@ -199,6 +206,14 @@ HK void *alm_thread(void *arg)
             int val, is = alm_test(&alm_tab[i], alm_st[i].now.active, &val), hv = alm_tab[i].kind == ALM_ABOVE || alm_tab[i].kind == ALM_BELOW;
             int wait = alm_tab[i].delay_ms ? alm_tab[i].delay_ms : alm_tab[i].kind == ALM_NO_PLC ? 3000 : 0;
             if (is < 0) { alm_st[i].since = 0; continue; }
+            if (alm_tab[i].kind == ALM_NO_PLC && !alm_linked) {   /* the panel's network comes up about 10 s after the program */
+                char s[8];
+                const char *st;
+                int lvl;
+                plc_link(s, sizeof s, 1, &st, &lvl);
+                if (lvl == 2) alm_linked = 1;                       /* ONLINE; 1 = still connecting */
+                else if (!alm_st[i].now.active && t - alm_t0 < ALM_START_GRACE) { alm_st[i].since = 0; continue; }
+            }
             if (alm_st[i].now.active) { if (!is) alm_event(i, AEV_OFF, hv, val); alm_st[i].since = 0; continue; }
             if (!is) { alm_st[i].since = 0; continue; }
             if (!alm_st[i].since) alm_st[i].since = t;
@@ -341,7 +356,7 @@ HK int alarm_start(const HkAlarm *tab, int n, int beep)
         if (bad) { fprintf(stderr, "alarm: %d (%s): its number, or limit and back, are not valid\n", tab[i].no, tab[i].text); return -1; }
         alm_st[i].line = -1; alm_st[i].now.acked = 1;
     }
-    alm_tab = tab; alm_n = n; alm_beep = beep;
+    alm_tab = tab; alm_n = n; alm_beep = beep; alm_t0 = now_ms();
     alm_rec = calloc(ALM_KEEP, sizeof *alm_rec);
     alm_hist = calloc(ALM_KEEP, sizeof *alm_hist);
     if (!alm_rec || !alm_hist) { fprintf(stderr, "alarm: out of memory\n"); return -1; }

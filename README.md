@@ -53,7 +53,7 @@
 - **โปรแกรมค้าง หน้าจอจะนิ่งได้ถึงราว 17 วินาที** กว่า launcher จะปิดแล้วเปิดใหม่ให้
 - **ไม่มีรหัสผ่านก่อนเข้าหน้าจอ** ใครแตะจอก็แก้สูตรและรับทราบการเตือนได้
 - **การเตือนบนจอมีไว้บอก ไม่ได้มีไว้ป้องกัน** สิ่งที่ต้องหยุดเครื่องให้อยู่ใน PLC หรือรีเลย์นิรภัยเสมอ
-- **MQTT ยังต่อแบบ TLS ไม่ได้** และยังไม่ได้ทดสอบกับ broker บนอินเทอร์เน็ต ดู [docs/mqtt.md](docs/mqtt.md)
+- **MQTT แบบ TLS ทดสอบบนจอจริงแล้ว** รวมถึงต่อ broker บนอินเทอร์เน็ต แต่ยังไม่เคยรันต่อเนื่อง 24 ชั่วโมง ดู [docs/mqtt.md](docs/mqtt.md)
 - **LAN ที่ไม่มีอินเทอร์เน็ต** ตัว HMI ตัดการเชื่อมต่อเองสั้นๆ ทุกประมาณ 30 นาที แล้วต่อกลับเอง
 
 ## ถอยกลับไปใช้ SKTool
@@ -92,6 +92,7 @@ at your own risk and with no warranty of any kind.
 | ไฟล์ | คืออะไร | สัญญาอนุญาต |
 |---|---|---|
 | `kit/third_party/stb_truetype.h` | ตัววาดฟอนต์ของ Sean Barrett v1.28 | public domain หรือ MIT (ท้ายไฟล์) |
+| `kit/third_party/mbedtls/` | Mbed TLS 3.6.8 สำหรับ MQTT แบบ TLS วิธีสร้างอยู่ใน `README.md` ของโฟลเดอร์ | Apache-2.0 หรือ GPL-2.0-or-later เลือกได้ (`LICENSE` ในโฟลเดอร์) |
 | `kit/fonts/sarabun*` | ฟอนต์ Sarabun ของ Cadson Demak | SIL Open Font License 1.1 (`kit/fonts/OFL.txt`) |
 | `examples/showcase/img/factonation-logo*` | โลโก้ Factonation | ของ Factonation ให้เปลี่ยนเป็นของคุณเองในจอที่คุณทำ |
 

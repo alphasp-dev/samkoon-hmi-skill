@@ -113,7 +113,7 @@ HK void gateway_state(HkGateway *out)
     pthread_mutex_unlock(&gw_mx);
 }
 
-typedef struct { GwConf *c; char *err; size_t n; } GwIn;      /* a file being read, and its error text */
+typedef struct { GwConf *c; char *err; size_t n; const char *path; } GwIn;     /* a file being read, its error text, its path */
 
 HK __attribute__((format(printf, 3, 4))) int gw_bad(GwIn *in, int line, const char *fmt, ...)
 {
@@ -343,6 +343,27 @@ HK void gw_default_client(char *out, size_t n)
     snprintf(out, n, "hmi-%s", mac);
 }
 
+/* "tls" and "ca" in "broker". A CA file named without a folder lies beside the settings file. */
+HK int gw_tls(GwIn *in, int br)
+{
+    GwConf *c = in->c;
+#ifndef HK_TLS
+    if (c->mq.tls) return gw_bad(in, c->n[json_get(c->n, br, "tls")].line, "tls: this program was built without TLS; put #define HK_TLS before #include \"hk.h\" and build it again");
+#endif
+    int ci = json_get(c->n, br, "ca");
+    if (ci < 0) return 0;
+    if (!c->mq.tls) return gw_bad(in, c->n[ci].line, "ca: only used with \"tls\": true");
+    char ca[sizeof c->mq.ca];
+    if (gw_text(in, br, "ca", ca, sizeof ca) < 0) return -1;
+    if (!ca[0]) return 0;
+    const char *slash = strrchr(in->path, '/');
+    if (ca[0] == '/' || !slash) snprintf(c->mq.ca, sizeof c->mq.ca, "%s", ca);
+    else if ((size_t)(slash - in->path) + 1 + strlen(ca) >= sizeof c->mq.ca) return gw_bad(in, c->n[ci].line, "ca: the path is too long");
+    else snprintf(c->mq.ca, sizeof c->mq.ca, "%.*s/%s", (int)(slash - in->path), in->path, ca);
+    if (access(c->mq.ca, R_OK) != 0) return gw_bad(in, c->n[ci].line, "ca: %s cannot be read", c->mq.ca);
+    return 0;
+}
+
 HK int gw_read_conf(GwIn *in)
 {
     GwConf *c = in->c;
@@ -354,11 +375,13 @@ HK int gw_read_conf(GwIn *in)
     if ((br = json_get(c->n, root, "broker")) < 0) return gw_bad(in, 1, "there is no \"broker\"");
     c->mq.port = 1883;
     c->mq.keepalive = 20;
-    if (gw_known(in, br, " host port clientId username password keepAliveSec ") < 0
-        || gw_text(in, br, "host", c->mq.host, sizeof c->mq.host) < 0 || gw_number(in, br, "port", 1, 65535, &c->mq.port) < 0
+    if (gw_known(in, br, " host port clientId username password keepAliveSec tls ca ") < 0 || gw_number(in, br, "tls", 0, 1, &c->mq.tls) < 0) return -1;
+    if (c->mq.tls) c->mq.port = 8883;                            /* MQTT over TLS, unless "port" says otherwise */
+    if (gw_text(in, br, "host", c->mq.host, sizeof c->mq.host) < 0 || gw_number(in, br, "port", 1, 65535, &c->mq.port) < 0
         || gw_text(in, br, "clientId", c->mq.client, sizeof c->mq.client) < 0 || gw_text(in, br, "username", c->mq.user, sizeof c->mq.user) < 0
         || gw_text(in, br, "password", c->mq.pass, sizeof c->mq.pass) < 0 || gw_number(in, br, "keepAliveSec", 5, 3600, &c->mq.keepalive) < 0) return -1;
     if (!c->mq.host[0]) return gw_bad(in, c->n[br].line, "the broker has no host");
+    if (gw_tls(in, br) < 0) return -1;
     if (!c->mq.client[0]) gw_default_client(c->mq.client, sizeof c->mq.client);
     if (gw_topic(in, root, "status", c->mq.will, sizeof c->mq.will) < 0) return -1;
 
@@ -381,7 +404,7 @@ HK int gw_read_conf(GwIn *in)
 HK GwConf *gw_load(const char *path, char *err, size_t nerr)
 {
     GwConf *c = calloc(1, sizeof *c);
-    GwIn in = { c, err, nerr };
+    GwIn in = { c, err, nerr, path };
     if (!c || !(c->text = gw_file(path))) snprintf(err, nerr, "the file cannot be read");
     else if (gw_read_conf(&in) == 0) return c;
     gw_free(c);
@@ -677,7 +700,7 @@ HK void *gw_thread(void *arg)
                 fails++;
                 continue;
             }
-            printf("[up %.1f s] mqtt: connected to %s:%d as %s\n", now_ms() / 1000.0, c->mq.host, c->mq.port, c->mq.client);
+            printf("[up %.1f s] mqtt: connected to %s:%d as %s%s\n", now_ms() / 1000.0, c->mq.host, c->mq.port, c->mq.client, c->mq.tls ? " over TLS" : "");
             for (int i = 0; i < c->nsub; i++) mq_subscribe(q, c->sub[i].topic, c->sub[i].qos);
             if (c->mq.will[0]) mq_publish(q, c->mq.will, "online", 6, 0, 1);
             since = now_ms();
@@ -705,8 +728,15 @@ HK void *gw_thread(void *arg)
 HK void gateway_start(const char *path)
 {
     pthread_t t;
+    pthread_attr_t *at = NULL;
     snprintf(gw_path, sizeof gw_path, "%s", path);
-    if (pthread_create(&t, NULL, gw_thread, NULL) != 0) { perror("gateway"); return; }
+#ifdef HK_TLS
+    pthread_attr_t a;                                            /* the handshake's arithmetic: more stack than musl's default */
+    if (pthread_attr_init(&a) == 0 && pthread_attr_setstacksize(&a, 256 * 1024) == 0) at = &a;
+#endif
+    int r = pthread_create(&t, at, gw_thread, NULL);
+    if (at) pthread_attr_destroy(at);
+    if (r != 0) { perror("gateway"); return; }
     pthread_detach(t);
 }
 
@@ -718,6 +748,7 @@ HK int gateway_check(const char *path)
     if (!(gw_conf = gw_load(path, err, sizeof err))) { printf("%s: %s\n", path, err); return 1; }
     const GwConf *c = gw_conf;
     printf("broker     %s:%d as %s%s\n", c->mq.host, c->mq.port, c->mq.client, c->mq.user[0] ? ", with a username" : "");
+    if (c->mq.tls) printf("tls        on; trusts %s\n", c->mq.ca[0] ? c->mq.ca : "Let's Encrypt's roots (built in)");
     if (c->mq.will[0]) printf("status     %s\n", c->mq.will);
     for (int i = 0; i < c->npub; i++) {
         char every[40] = "";

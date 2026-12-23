@@ -52,7 +52,9 @@ sends `{"flow":12.3,"pump":true,"plcOnline":true}` every second, and on
 
 | Setting | Meaning | If left out |
 |---|---|---|
-| `broker.host`, `port` | name or IP address, and port | port 1883 |
+| `broker.host`, `port` | name or IP address, and port | port 1883, or 8883 with `tls` |
+| `broker.tls` | `true` = an encrypted connection that checks the broker (see TLS below) | `false` |
+| `broker.ca` | with `tls`: the CA file to trust, on the panel | Let's Encrypt's roots, built in |
 | `broker.clientId` | must be different on every device of one broker, or they throw each other out | `hmi-` and the panel's network address |
 | `broker.username`, `password` | the login | none |
 | `broker.keepAliveSec` | 5 to 3600; a silent broker is noticed after about half of it plus 5 s | 20 |
@@ -102,7 +104,7 @@ MQTT commands come from a network, so the gateway is strict:
 
 What it cannot do for you: **whoever may publish on a `subscribe` topic operates the machine.** Use
 a broker with a login and your own topics, never a public test broker for a real machine, and keep
-the interlocks in the ladder. There is no TLS yet, so the password crosses the network readable.
+the interlocks in the ladder. Without TLS (below) the password crosses the network readable.
 Do not build push-and-hold over MQTT: if the link drops, the release never arrives.
 
 ## What happens when
@@ -137,8 +139,68 @@ topic that has `onChange`.
 ## The network
 
 A broker on the same network needs nothing more. For a broker on the internet the panel needs a
-gateway address and a name server; the bench panel had neither, so this is **not tested**. Ports
-that need TLS (8883) do not work.
+gateway address and a name server. The bench panel's LAN has neither; on 2026-12-23 it reached a
+broker on the internet over Samkoon's USB WiFi dongle (sold with the `-G` models) while the PLC
+stayed on the LAN: the unit's own network program sends internet traffic over whichever network
+has a gateway. Reach a broker on the internet over TLS (next section).
+
+## TLS
+
+TLS encrypts the connection and proves that the broker is the one named in `host`: the password
+and the values no longer cross the network readable, and a machine posing as the broker is
+refused. Use it for every broker that is not on your own network.
+
+**Status: tested on an SK-102QS-G, 2026-12-23** (see What was tested, below); not yet run for 24 hours.
+
+1. Build the program with TLS: `#define HK_TLS` before `#include "hk.h"`, as
+   `examples/gateway/gateway.c` does. The program gets about 310 KB bigger. A program built without
+   it refuses a settings file with `"tls": true` and says why.
+2. In the settings file:
+
+   ```json
+   "broker": { "host": "mqtt.example.com", "tls": true, "username": "panel1", "password": "..." }
+   ```
+
+   The port becomes 8883 unless `port` says otherwise.
+3. Which certificates are trusted:
+   - **No `ca`**: Let's Encrypt's two roots (ISRG Root X1 and X2), built into the program. Right
+     for a broker whose certificate comes from Let's Encrypt, as on most cloud servers with certbot.
+     Let's Encrypt now issues from its newer Root YE, and such a certificate passes only because
+     the server also sends Root YE cross-signed by X2 (and X2 by X1). Seen on the class broker
+     `mqtt.factonation.com` 2026-12-22, and the panel connected to it this way
+     on 2026-12-23; if a broker leaves those out, use `ca`.
+   - **`"ca": "my-ca.pem"`**: only the CA in that file (PEM or DER) on the panel. A name without a
+     folder lies beside the settings file; `Set-HmiGateway.ps1 gateway.json -CaFile my-ca.pem` puts
+     it there before the file is checked. For your own CA, or a certificate from another CA.
+
+What is checked on every connection:
+
+- the broker's certificate leads to a trusted CA;
+- it is for `host`. A name must be in the certificate; an IP address must be in it as an IP
+  address, which certificates from public CAs never have, so use the name;
+- its dates, against the panel's clock. **The clock must be right**: a panel that thinks it is 2000
+  refuses every certificate, and the reason says so;
+- TLS 1.2 or 1.3 only, with ECDHE and AES-GCM or ChaCha20-Poly1305.
+
+Not checked: whether a certificate was revoked (CRL, OCSP). The panel logs in with username and
+password, not with a certificate of its own.
+
+When the connection is refused, the reason is in the log and in `gateway_state()`:
+
+| Reason | Means |
+|---|---|
+| `TLS: the broker's certificate is not from a trusted CA (see "ca")` | a wrong or missing `ca`, or a self-signed certificate |
+| `TLS: the broker's certificate is not for <host>` | `host` is not the name in the certificate; or `host` is an IP address the certificate does not hold |
+| `TLS: the broker's certificate has expired`, `… is not valid yet` | the certificate's dates, or the panel's clock |
+| `TLS: the panel's clock says 2000: set the date, certificates have dates` | the clock is before 2025 |
+| `TLS: the broker hung up in the handshake (a port without TLS?)` | the port is plain MQTT, or the broker takes neither TLS 1.2 nor 1.3. A connection that drops after the handshake gives the socket's reason instead, such as `Connection reset by peer` |
+| `TLS: the broker did not finish the handshake` | no answer within 15 s |
+| `wrong username or password` | as without TLS: the TLS part worked |
+
+A connection that works logs its TLS version, cipher suite and how long the handshake took
+(`mqtt: TLSv1.3, TLS1-3-AES-128-GCM-SHA256, handshake … ms`). The handshake is the costly part
+and happens once per connection; it runs on the gateway's thread, never the screen's. The library
+is Mbed TLS 3.6 (`kit/third_party/mbedtls`, its README says how it was built).
 
 ## What was tested (SK-102QS-G, FAs PLC, 2026-12-17)
 
@@ -149,4 +211,9 @@ A broker on the PC (Aedes), everything in the tables above, and: login right and
 (`showcase-set-reset`, `hold-release`, `panel-wake`, `pump`, `datalog`: all passed). The showcase
 with the gateway takes 8 MB of memory; the CPU was 96 % idle at 20 commands and 10 messages a second.
 
-Not tested: 24 hours, another broker than Aedes, a broker on the internet.
+TLS, 2026-12-23: every reason in the table above except the clock, a command over TLS reaching the
+PLC, a broker restart survived, and then Mosquitto on the internet (`mqtt.factonation.com`) with
+the built-in roots, the panel on WiFi: handshake 60 to 80 ms on the LAN and about 220 ms to
+Singapore; the program's memory 7.9 MB without TLS and 8.3 MB with it.
+
+Not tested: 24 hours, with or without TLS.
