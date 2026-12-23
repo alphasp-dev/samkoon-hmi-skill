@@ -1,6 +1,6 @@
 ---
 name: samkoon-hmi
-description: Run custom C programs on a Samkoon HMI (SigmaStar SSC020A units such as the SK-102QS-G) with this folder - identify a unit, back it up, build with SKTool's bundled compiler, deploy over telnet, boot the program through the launcher override, test with injected taps, screenshots and read-only PLC reads, add recipes, alarms and trends, make the panel an MQTT gateway for the PLC, and revert (needed before any SKTool download). Use whenever the task touches a Samkoon HMI's shell, its framebuffer or touch screen, the hmikit headers in kit/, the examples, the launcher, or tools/.
+description: Run custom C programs on a Samkoon HMI (SigmaStar SSC020A units such as the SK-102QS-G) with this folder - identify a unit, back it up, build with SKTool's bundled compiler, deploy over telnet, boot the program through the launcher override, test with injected taps, screenshots and read-only PLC reads, add recipes, alarms and trends, make the panel an MQTT gateway for the PLC, write the web dashboard that shows its data, and revert (needed before any SKTool download). Use whenever the task touches a Samkoon HMI's shell, its framebuffer or touch screen, the hmikit headers in kit/, the examples, the launcher, tools/, gateway.json or a dashboard made from it.
 ---
 
 # Working on a Samkoon HMI
@@ -46,6 +46,8 @@ for the rest of the conversation for that unit; you need not repeat the question
 - **Stop only processes you started**, by name or pid.
 - **A push-and-hold button uses `hold_bit()`**, never two `put_value()` calls, and its address goes
   in `plc_momentary()` when nothing else writes it ([docs/modbus.md](../../../docs/modbus.md)).
+- **A web dashboard is written from `gateway.json` by the rules in [docs/mqtt.md](../../../docs/mqtt.md) → A
+  dashboard for it**, not from memory. Say at the end which of its faults you caused and which are left.
 - **Recipes, alarms and trends come from the kit** ([recipes.md](../../../docs/recipes.md),
   [alarms.md](../../../docs/alarms.md), [trends.md](../../../docs/trends.md)): copy `examples/batch` and change
   its tables, do not write them again. Three things to settle with the user: the PLC's program starts a

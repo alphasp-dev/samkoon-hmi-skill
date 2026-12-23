@@ -119,6 +119,66 @@ Do not build push-and-hold over MQTT: if the link drops, the release never arriv
 | A settings file with a mistake | the old settings go on working; the log and `file_error` say what is wrong |
 | A message every 50 ms for 30 s | all 544 were written to the PLC |
 
+## A dashboard for it
+
+The other half is a web page on the same broker, and an AI can write it from `gateway.json`: the
+`publish` payloads are what arrives, the `subscribe` payloads are all that may be sent, and the range
+behind an address is the limit of the input field. Most of these rules are here because test pages
+written without them got it wrong:
+
+- **A browser uses another address than the HMI**: MQTT over WebSocket, `wss://<broker>/<path>`,
+  never port 1883 or 8883. Ask the user for it if they have not said.
+- **The library from this exact address**: `https://unpkg.com/mqtt@5.18.1/dist/mqtt.min.js`. A
+  version written from memory is old, or was never released, and then the page never connects.
+- **Ask for the login when the page opens and keep it nowhere.** Never copy `broker.password` into
+  the page. A random client id for each tab, or two tabs throw each other out.
+- **Four states, in words, in a wide banner at the top**: online (data within 5 s and `$plc` true);
+  the PLC does not answer (`$plc` false, values `null`); the HMI is gone (`offline` on the status
+  topic, or no data for 5 s: the broker notices a pulled cable late, so silence counts); the broker is
+  out of reach or refused the login (say which, and stop trying after a refused login).
+- **Unknown is not off and not 0.** In all three fault states alike: `----` for the numbers, lamps
+  that look different from "off", the mode "unknown", the command buttons locked, the message about
+  the last command gone. When the HMI or the broker is gone no message arrives that would change the
+  values, so the page must clear them itself, on a timer. Test for `null` first: `Number(null)` is 0.
+- **Ask before sending**, with the old and the new value: a phone in a pocket presses buttons.
+- **Commands at QoS 0, not retained, with `queueQoSZero: false`, and only while online.** At QoS 1
+  MQTT.js keeps a press made while the link was dying and sends it after it reconnects, 10 to 11 s
+  late in the tests.
+- **"Done" only when the value read back is the one sent.** Until then "waiting for the PLC", and
+  after 5 s "the PLC did not confirm", beside the button that was pressed and as hard to miss as the
+  banner: on several test pages it was one line of small text at the end of the page. So every value
+  under `subscribe` also belongs under `publish`.
+- **Logged in and nothing has ever arrived** is a state of its own: the banner says "no data yet", not
+  that the HMI is on or off. Tell the user to check the topic, letter by letter, and the login's
+  rights, because Mosquitto does not (the table above).
+- **Everything fits a phone 390 px wide** without scrolling sideways, and the screen can be read by
+  the people at the machine: their language, what a value is and not its register name, and "HMI" for
+  the panel (in Thai จอ HMI, not แผงควบคุม, which is the electrical cabinet).
+
+**An HMI that runs a SKTool project** has its own MQTT, with no `$plc` and no status topic, and when its
+PLC is gone it goes on sending once a second, every value `false` or 0. Publish the bit that says the
+PLC answers as well (SKTool's manual: LB60108 for COM2, LB60165 for Ethernet, ON when it does), and
+while it is `false` treat every value as unknown. There is no `gateway.json` to read either, so the user
+has to give: one real message copied from the broker, what each name in it is and its unit, and every
+command with all its values and its range. Told only `{"m100":false}`, three of nine test pages could
+switch to Manual and never back to AUTO; told `true` as well, all five could. Ask for what is missing.
+
+A short drop that the network repairs by itself can still deliver a press some seconds late, on any
+page: what must never start late is the PLC program's job.
+
+Then cause the faults, because a page that looks right with live data says nothing about them: the
+PLC's cable out; the HMI off, and the page loaded again while it is off; the PC's network off, a
+command pressed at once and the network on again (nothing may reach the PLC); a wrong password; a
+second tab; a number outside the range; a phone. Tell the user which of these you did and which are
+left for them.
+
+Keep the browser's console open meanwhile (F12). A line that starts with `Uncaught` is a state the
+page cannot draw: one test page, logged in and without data, hung on "connecting" because its banner
+had no text for that state. Ask the user for that line. With it, the smallest model repaired the page
+in 6 of 6 new chats by changing one to three lines; told only that the page hangs, in 3 of 6, and the
+other three rewrote 29 to 48 lines without repairing it. A red line about a WebSocket that cannot
+connect is normal while the broker is away.
+
 ## For the program
 
 Nothing is needed: `hk_main()` starts the gateway and reads its addresses from the PLC beside the
@@ -216,5 +276,13 @@ TLS, 2026-12-23: every reason in the table above except the clock, a command ove
 PLC, a broker restart survived, and then Mosquitto on the internet (`mqtt.factonation.com`) with
 the built-in roots, the panel on WiFi: handshake 60 to 80 ms on the LAN and about 220 ms to
 Singapore; the program's memory 7.9 MB without TLS and 8.3 MB with it.
+
+Dashboards, 2026-12-23: 26 pages, each written in this folder by one of three Claude models from a
+prompt of three to six lines, 12 from `gateway.json` and 14 for a SKTool project from one real
+message, and each run against a simulated HMI. With the PLC, the HMI or the broker gone, all 26 showed
+the machine as unknown; all asked before sending, sent nothing late and refused a number outside the
+range. With no data at all, 25 said to check the topic and the login's rights, and one hung (above).
+Three of the 26 also ran against a broker on the internet. Not tried: a real panel behind such a page,
+or an AI other than Claude.
 
 Not tested: 24 hours, with or without TLS.
