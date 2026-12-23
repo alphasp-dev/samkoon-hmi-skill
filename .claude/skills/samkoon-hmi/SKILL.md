@@ -1,6 +1,6 @@
 ---
 name: samkoon-hmi
-description: Run custom C programs on a Samkoon HMI (SigmaStar SSC020A units such as the SK-102QS-G) with this folder - identify a unit, back it up, build with SKTool's bundled compiler, deploy over telnet, boot the program through the launcher override, test with injected taps, screenshots and read-only PLC reads, add recipes, alarms and trends, make the panel an MQTT gateway for the PLC, and revert. Use whenever the task touches a Samkoon HMI's shell, its framebuffer or touch screen, the hmikit headers in kit/, the examples, the launcher, or tools/.
+description: Run custom C programs on a Samkoon HMI (SigmaStar SSC020A units such as the SK-102QS-G) with this folder - identify a unit, back it up, build with SKTool's bundled compiler, deploy over telnet, boot the program through the launcher override, test with injected taps, screenshots and read-only PLC reads, add recipes, alarms and trends, make the panel an MQTT gateway for the PLC, and revert (needed before any SKTool download). Use whenever the task touches a Samkoon HMI's shell, its framebuffer or touch screen, the hmikit headers in kit/, the examples, the launcher, or tools/.
 ---
 
 # Working on a Samkoon HMI
@@ -41,6 +41,8 @@ for the rest of the conversation for that unit; you need not repeat the question
   make the unit reachable from the internet.
 - **The kit needs the Ethernet cable.** On a USB cable the PC sees only Samkoon's download
   device, not a network link ([docs/architecture.md](../../../docs/architecture.md)).
+- **SKTool cannot download onto a unit that boots a program of yours**, over USB or the LAN.
+  When the user mentions downloading from SKTool or HMIManager, revert first (step 8).
 - **Stop only processes you started**, by name or pid.
 - **A push-and-hold button uses `hold_bit()`**, never two `put_value()` calls, and its address goes
   in `plc_momentary()` when nothing else writes it ([docs/modbus.md](../../../docs/modbus.md)).
@@ -108,8 +110,16 @@ $h = Connect-Hmi <ip>; if (-not $h) { 'no answer' }
    program's log.
 7. **Update a running program**: push `APP.new`, then `mv APP.new APP && killall APP`; the
    launcher loop restarts it within about 2 s. Compare the md5 on the unit with the build's.
-8. **Revert** when asked: `rm /samkoon/samkoonhmi_launch.sh; reboot` (or copy the backed-up
-   launcher back). Say that the warranty stays ended.
+8. **Revert, and always before an SKTool Download.** While a launcher override is in place, an
+   SKTool / HMIManager Download does not go through, over USB (2026-12-21) or over the LAN
+   (2026-12-23): nothing on the unit changes. So when the user asks to go back, or wants to
+   download a project from SKTool: `mkdir -p /user_data/bak; cp /samkoon/samkoonhmi_launch.sh
+   /user_data/bak/samkoonhmi_launch.sh; rm /samkoon/samkoonhmi_launch.sh`, then
+   `Restart-Hmi -Wait`. Check that `pidof Simulator` answers and take a screenshot: the SKTool
+   project is back, and the user can download now. To boot the program again afterwards:
+   `cp /user_data/bak/samkoonhmi_launch.sh /samkoon/samkoonhmi_launch.sh`, `Restart-Hmi -Wait`,
+   and check `ps` as in step 6 (if the program is gone from `/samkoon/custom/`, push it again).
+   The backup in `/user_data` was still there after a Download on 2026-12-21. Say that the warranty stays ended.
 9. **Record what you learned** about a model in `units/<model>.md`: what was measured, how, and what
    is still unknown.
 

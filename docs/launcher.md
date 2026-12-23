@@ -8,7 +8,9 @@ stock `/etc/init.d/samkoonhmi_launch.sh` otherwise ([architecture.md](architectu
 Boot). `/samkoon` is writable, so placing a launcher there decides what owns the screen at
 boot. The stock runtime and project are not touched.
 
-**Revert at any time:** `rm /samkoon/samkoonhmi_launch.sh; reboot`.
+**Revert at any time:** `rm /samkoon/samkoonhmi_launch.sh; reboot` (keep a copy in
+`/user_data/bak/` first if you want to boot your program again later). **Revert before every
+SKTool Download**: with a launcher override in place it does not go through, over USB or the LAN.
 
 ## The template
 
@@ -139,5 +141,7 @@ The 70 s cases are not explained. **Allow 70 s before deciding a unit is unreach
 
 - Does the watchdog reset the unit when nothing holds it? Untested; the template feeds it.
   Test only with telnet open and the revert command ready.
-- What does an SKTool or HMIManager **Download** do on a unit with this launcher? Over a USB cable
-  it did not go through (one try). Over the LAN it is not tested. Revert first, then download.
+- Why does an SKTool or HMIManager **Download** not go through on a unit with this launcher? It did
+  not, over a USB cable (2026-12-21) or over the LAN (2026-12-23): nothing on the unit changed, and the
+  launcher and program stayed. Most likely the download needs Samkoon's runtime, which the launcher
+  does not start; not confirmed. Revert first, then download.

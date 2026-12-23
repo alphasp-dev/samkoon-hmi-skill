@@ -41,15 +41,25 @@ function Send-HmiLine($s, [string]$line) {
 
 <#
 .SYNOPSIS
-Open a telnet session as root. Returns $null if the unit does not answer within TimeoutMs.
+Open a telnet session as root. Returns $null if the unit does not answer within TimeoutMs, with a
+warning that says why (-Quiet leaves the warning out, for loops that wait for a reboot).
 #>
 function Connect-Hmi {
-    param([string]$Ip = $env:SAMKOON_HMI_IP, [int]$TimeoutMs = 1500)
+    param([string]$Ip = $env:SAMKOON_HMI_IP, [int]$TimeoutMs = 1500, [switch]$Quiet)
     if (-not $Ip) { throw 'Connect-Hmi: give the HMI address, or set $env:SAMKOON_HMI_IP' }
+    $hint = 'Is it the HMI''s address (not the PLC''s), and is the Ethernet cable in?'
     $c = New-Object Net.Sockets.TcpClient
     $ia = $c.BeginConnect($Ip, 23, $null, $null)
-    if (-not $ia.AsyncWaitHandle.WaitOne($TimeoutMs)) { $c.Close(); return $null }
-    try { $c.EndConnect($ia) } catch { $c.Close(); return $null }
+    if (-not $ia.AsyncWaitHandle.WaitOne($TimeoutMs)) {
+        $c.Close()
+        if (-not $Quiet) { Write-Warning "Connect-Hmi: nothing answered on $Ip port 23 within $TimeoutMs ms. $hint" }
+        return $null
+    }
+    try { $c.EndConnect($ia) } catch {
+        $c.Close()
+        if (-not $Quiet) { Write-Warning "Connect-Hmi: $Ip refused telnet (port 23), so it is not a unit this kit can reach. $hint" }
+        return $null
+    }
     $s = $c.GetStream()
     [void](Read-HmiUntil $s @('login:') 6000); Send-HmiLine $s 'root'
     $r = Read-HmiUntil $s @('#', 'Password:') 6000
@@ -222,10 +232,11 @@ function Restart-Hmi {
     $t0 = Get-Date
     Start-Sleep -Seconds 10
     while (((Get-Date) - $t0).TotalSeconds -lt $TimeoutSec) {
-        $h = Connect-Hmi -Ip $ip
+        $h = Connect-Hmi -Ip $ip -Quiet
         if ($h) { return $h }
         Start-Sleep -Seconds 3
     }
+    Write-Warning "Restart-Hmi: $ip did not answer telnet within $TimeoutSec s of the reboot"
     return $null
 }
 

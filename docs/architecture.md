@@ -86,5 +86,6 @@ From least to most drastic:
 3. HMIManager (it comes with SKTool) **Download**: send the project again.
 4. HMIManager **Firmware**: flash the unit.
 
-How HMIManager behaves on a unit with a custom launcher has not been tested, so do step 1 before a Download.
+With a custom launcher in place, a Download from SKTool / HMIManager does not go through, over USB or the LAN
+(tried 2026-12-21 and 2026-12-23: nothing on the unit changed), so always do step 1 before a Download.
 **None of these brings the warranty back.**

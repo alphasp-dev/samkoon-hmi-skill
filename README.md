@@ -58,11 +58,21 @@
 
 ## ถอยกลับไปใช้ SKTool
 
+**จะ Download โปรเจกต์จาก SKTool ต้องถอยกลับก่อนทุกครั้ง** ระหว่างที่เครื่องบูตเข้าโปรแกรมของเรา SKTool ดาวน์โหลดไม่เข้า ทั้งทาง USB และทาง LAN และเครื่องไม่เปลี่ยนอะไรเลย
+
+บอก Claude ว่า "ถอยกลับเป็นจอ SKTool เดิม" หรือสั่งเองทาง telnet (เก็บ launcher ไว้ก่อน แล้วลบ แล้วรีบูต)
+
 ```sh
-rm /samkoon/samkoonhmi_launch.sh; reboot
+mkdir -p /user_data/bak; cp /samkoon/samkoonhmi_launch.sh /user_data/bak/; rm /samkoon/samkoonhmi_launch.sh; reboot
 ```
 
-โปรเจกต์ SKTool เดิมกลับมาหลังรีบูต เพราะวิธีนี้ไม่ได้แก้ตัวโปรแกรมของ Samkoon **แต่ประกันไม่กลับมา**
+โปรเจกต์ SKTool เดิมกลับมาหลังรีบูต เพราะวิธีนี้ไม่ได้แก้ตัวโปรแกรมของ Samkoon **แต่ประกันไม่กลับมา** จากนั้น Download จาก SKTool ได้ตามปกติ
+
+จะกลับมาใช้โปรแกรมของเราอีก
+
+```sh
+cp /user_data/bak/samkoonhmi_launch.sh /samkoon/; reboot
+```
 
 ## ในโฟลเดอร์นี้มีอะไร
 
