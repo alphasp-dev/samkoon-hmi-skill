@@ -113,6 +113,7 @@ Do not build push-and-hold over MQTT: if the link drops, the release never arriv
 |---|---|
 | The PLC stops answering | its values are sent as `null` and `$plc` as `false`, within about 1.5 s; never the last number as if it were live |
 | The broker goes away | the panel tries again after 1, 2, 5 and then every 10 s. What would have been sent meanwhile is not kept |
+| A topic the login may not use | Mosquitto says nothing: the panel connects, a subscribe is granted but nothing arrives on it, and a QoS 0 message sent there is dropped. When a panel is connected and no data moves, compare its topics, letter by letter, with the login's rights in the broker's acl (seen 2026-12-23) |
 | The panel restarts | it connects again by itself, about 10 s after the restart |
 | A new settings file | in use within about 2 s; the old `status` topic gets `offline` first |
 | A settings file with a mistake | the old settings go on working; the log and `file_error` say what is wrong |
