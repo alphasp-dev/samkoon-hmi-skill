@@ -17,7 +17,7 @@
 
 - HMI Samkoon เครื่องเดโม ต่อ LAN วงเดียวกับ PC และรู้ IP ของเครื่อง (จากโรงงานคือ `192.168.1.100`)
 - PC Windows ที่ติดตั้ง **SKTool 7.1** แล้ว เพราะใช้ตัวแปลภาษา C ที่มากับ SKTool
-- [Claude Code](https://claude.com/claude-code) กับบัญชี Claude แบบเสียเงิน
+- [Claude Code](https://claude.com/claude-code) กับบัญชี Claude แบบเสียเงิน (มีแค่ Claude chat ก็ใช้ได้ ดู[หัวข้อข้างล่าง](#มีแค่-claude-chat-ก็ใช้ได้))
 - PLC Samkoon ต่อ LAN หรือ COM (ไม่มีก็เริ่มได้ ด้วยตัวเลือก `--local`)
 
 ## IP ของเครื่อง
@@ -59,6 +59,42 @@
    ถ้าเปลี่ยน IP ของจอไว้ ให้ใส่เลขของคุณแทน 192.168.1.100
 
 ต้องเปิด Claude Code **ในโฟลเดอร์นี้** เพราะ skill อยู่ที่ `.claude/skills/samkoon-hmi/` และใช้เครื่องมืออื่นในโฟลเดอร์ด้วย ถ้าอยากทำเองทีละคำสั่ง ดู [docs/quick-start.md](docs/quick-start.md)
+
+## มีแค่ Claude chat ก็ใช้ได้
+
+ไม่มี Claude Code ให้ใช้ skill ฉบับแชตที่ claude.ai หรือแอป Claude ความรู้เรื่องจอเหมือนกัน แต่ **แชตเข้าถึงจอ PLC และโฟลเดอร์ในเครื่องคุณไม่ได้** Claude จึงเขียนไฟล์ให้ดาวน์โหลดและบอกคำสั่ง ส่วนคุณเป็นคนรันแล้วส่งผลกลับ
+
+| งาน | Claude Code | Claude chat |
+|---|---|---|
+| เขียนโปรแกรมจอ และหน้าเว็บ | ทำให้ | ทำให้ เป็นไฟล์ดาวน์โหลด |
+| build ส่งขึ้นจอ ถ่ายภาพ อ่าน PLC | ทำให้ | คุณวางคำสั่งใน PowerShell เอง |
+| ดูผลแล้วแก้ต่อ | เห็นผลเอง | คุณส่งข้อความและภาพ `screen.png` กลับไป |
+
+**ติดตั้ง (ครั้งเดียว)**
+
+1. ดาวน์โหลด [samkoon-hmi-chat.zip](https://github.com/alphasp-dev/samkoon-hmi-skill/releases/latest/download/samkoon-hmi-chat.zip) **ไม่ต้องแตกไฟล์**
+2. ใน claude.ai เปิด Settings → Capabilities แล้วเปิด **Code execution and file creation**
+3. ไปที่ Customize → Skills ([claude.ai/customize/skills](https://claude.ai/customize/skills)) กด + → Create skill → **Upload a skill** เลือก zip แล้วเปิดสวิตช์ของ skill ถ้าบัญชีของคุณไม่มีเมนู Customize ให้ไปที่ [Plugins](https://claude.ai/plugins) → Add → Upload plugin
+4. จะเขียนโปรแกรมลงจอ ต้องมี **ชุดเรียนเต็ม** กับ SKTool 7.1 บน PC ด้วย ทำขั้นที่ 1 และ 2 ของหัวข้อเริ่มต้น ถ้าทำแค่หน้าเว็บ ไม่ต้องมี
+
+ชื่อเมนูอ้างอิงจากหน้าช่วยเหลือของ Claude เมื่อ 24 ธ.ค. 2569 และอาจเปลี่ยนได้
+
+**ประโยคแรก: ทำจอ**
+
+```text
+ใช้ skill samkoon-hmi-chat HMI เดโมอยู่ที่ 192.168.1.100 PLC อยู่ที่ 192.168.1.200 พอร์ต 2000 ฉันแตกไฟล์ชุดเรียนเต็มไว้บน PC แล้ว
+พาฉันตรวจรุ่นและสำรองข้อมูลทีละขั้น บอกคำสั่งให้วาง แล้วรอผลจากฉันก่อนไปขั้นถัดไป
+```
+
+**ประโยคแรก: ทำหน้าเว็บ** ไม่ต้องมีจอ เติมบรรทัด `ใช้ skill samkoon-hmi-chat` ไว้บนประโยคใน [prompts/fleet.md](prompts/fleet.md) ดาวน์โหลดไฟล์ที่ได้ แล้วเปิดด้วยการดับเบิลคลิก ภาพตัวอย่างในแชตอาจต่อ broker ไม่ได้
+
+ส่งข้อความกลับไปทั้งก้อน อย่าสรุปเอง และอย่าส่งรหัสผ่านของ broker หรือไฟล์สำรองของจอเข้าไปในแชต
+
+## ประโยคสั่ง AI ที่คัดลอกไปใช้ได้
+
+[**prompts/**](prompts/README.md) รวมประโยคสั่งงานจากคอร์ส เรียงจากง่ายไปยาก ตั้งแต่ตรวจรุ่น จอแรก สูตร การเตือน จนถึง dashboard บนเว็บ
+
+ยังไม่มีจอก็ลองได้: [หน้า SCADA ของเครื่องจักร 6 เครื่อง](prompts/fleet.md) มีโหมดสาธิตที่จำลองทุกเครื่องในเบราว์เซอร์
 
 ## ทำ dashboard บนเว็บ
 
@@ -167,6 +203,7 @@ AI ไม่ได้อ่านทั้งโฟลเดอร์ ตอน�
 |---|---|
 | `AGENTS.md`, `CLAUDE.md` | บันทึกสั้นๆ ที่ AI ได้รับทันทีที่เปิดในโฟลเดอร์นี้ บอกว่างานไหนให้เปิดไฟล์ไหน |
 | `.claude/skills/samkoon-hmi/` | skill ที่บอก Claude เรื่องลำดับงาน ข้อห้าม และกับดักที่เคยเจอ (`.agents/skills/` คือไฟล์เดียวกัน สำหรับเครื่องมือ AI อื่น) |
+| `prompts/` | ประโยคสั่ง AI ที่คัดลอกไปใช้ได้ เรียงจากง่ายไปยาก |
 | `gateway.json` | ไม่ได้มากับชุดนี้ เป็นการตั้งค่า MQTT ของคุณเอง วางไว้ที่ชั้นบนสุดของโฟลเดอร์ ข้าง `README.md` |
 | `examples/` | `minimal` หลอดเดียว เริ่มที่นี่, `pump` หน้าปั๊มเติมน้ำภาษาไทย, `light` ไฟสัญญาณ 3 สี ขั้นตอน จำนวนรอบ และปุ่ม AUTO / Manual, `panel` หน้าตั้งค่าการปิดจอเมื่อไม่แตะ และเสียงกดปุ่ม, `datalog` บันทึกค่าจาก PLC ลง USB, `batch` ถังผสมที่มีสูตร กราฟ และการเตือน, `gateway` เกตเวย์ PLC กับ MQTT, `showcase` สามหน้าจอรวมภาพ 3D |
 | `kit/` | hmikit ชุดคำสั่งวาดจอ ข้อความไทย ทัชสกรีน Modbus, MQTT, Recipe, Alarm, Trend และบันทึกลง USB |
@@ -180,7 +217,10 @@ AI ไม่ได้อ่านทั้งโฟลเดอร์ ตอน�
 A kit for running your own full-screen C program on a Samkoon HMI in place of the stock runtime, and a
 Claude Code skill that writes, deploys and tests such programs with you. Open this folder in Claude Code
 and type `/samkoon-hmi`. Verified on the SK-102QS-G only. The steps by hand are in
-[docs/quick-start.md](docs/quick-start.md); how the panel works is in
+[docs/quick-start.md](docs/quick-start.md); prompts to copy, from simple to a six-machine web dashboard, are in
+[prompts/](prompts/README.md) (Thai). With only Claude chat, upload
+[samkoon-hmi-chat.zip](https://github.com/alphasp-dev/samkoon-hmi-skill/releases/latest/download/samkoon-hmi-chat.zip)
+as a skill: Claude writes the files and you run the commands; how the panel works is in
 [docs/architecture.md](docs/architecture.md).
 
 **The HMI's warranty ends the moment you use this on it.** Everything here is provided as is, for learning,
