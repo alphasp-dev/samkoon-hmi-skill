@@ -118,18 +118,45 @@
 
 **จะ Download โปรเจกต์จาก SKTool ต้องถอยกลับก่อนทุกครั้ง** ระหว่างที่เครื่องบูตเข้าโปรแกรมของเรา SKTool ดาวน์โหลดไม่เข้า ทั้งทาง USB และทาง LAN และเครื่องไม่เปลี่ยนอะไรเลย
 
-บอก Claude ว่า "ถอยกลับเป็นจอ SKTool เดิม" หรือสั่งเองทาง telnet (เก็บ launcher ไว้ก่อน แล้วลบ แล้วรีบูต)
+บอก Claude ว่า "ถอยกลับเป็นจอ SKTool เดิม" หรือทำเองตามนี้
 
-```sh
-mkdir -p /user_data/bak; cp /samkoon/samkoonhmi_launch.sh /user_data/bak/; rm /samkoon/samkoonhmi_launch.sh; reboot
+### ทำเองจาก PowerShell
+
+เปิด PowerShell ในโฟลเดอร์ชุดเรียนนี้ (ปลดล็อกไฟล์ตามขั้นที่ 2 ของหัวข้อเริ่มต้นแล้ว) ใส่ IP ของ **HMI** ไม่ใช่ของ PLC
+
+**1. ต่อเข้าจอ แล้วเก็บสำเนา launcher ไว้ในเครื่อง**
+
+```powershell
+Import-Module .\tools\SamkoonHmi.psm1
+$h = Connect-Hmi 192.168.1.100
+Invoke-Hmi $h 'mkdir -p /user_data/bak; cp /samkoon/samkoonhmi_launch.sh /user_data/bak/ && echo COPIED'
 ```
 
-โปรเจกต์ SKTool เดิมกลับมาหลังรีบูต เพราะวิธีนี้ไม่ได้แก้ตัวโปรแกรมของ Samkoon **แต่ประกันไม่กลับมา** จากนั้น Download จาก SKTool ได้ตามปกติ
+ต้องเห็น `COPIED` ก่อนจึงไปข้อ 2 ถ้าขึ้น `No such file` แปลว่าเครื่องไม่มี launcher ของเรา คือเป็นจอ SKTool อยู่แล้ว ไม่ต้องทำต่อ
 
-จะกลับมาใช้โปรแกรมของเราอีก
+**2. ลบ launcher แล้วรีบูต**
 
-```sh
-cp /user_data/bak/samkoonhmi_launch.sh /samkoon/; reboot
+```powershell
+Invoke-Hmi $h 'rm /samkoon/samkoonhmi_launch.sh'
+$h = Restart-Hmi $h -Wait
+```
+
+| คำสั่ง | ทำอะไร |
+|---|---|
+| `mkdir -p /user_data/bak` | สร้างโฟลเดอร์สำรองบนจอ ถ้ามีอยู่แล้วก็ไม่เป็นไร |
+| `cp … /user_data/bak/` | คัดลอก launcher ไปเก็บไว้ ทับสำเนาเก่าที่ชื่อเดียวกัน |
+| `rm …` | ลบ launcher ตัวจริง โปรแกรมที่รันอยู่ยังไม่หยุดจนกว่าจะรีบูต |
+| `Restart-Hmi` | รีบูต จอหา launcher ไม่เจอ จึงเปิดจอ SKTool เดิม |
+
+โปรแกรมของเรากับโปรเจกต์ SKTool ยังอยู่ในเครื่องทั้งคู่ เพราะลบแค่ไฟล์ที่สั่งให้โปรแกรมของเราเปิดตอนบูต **แต่ประกันไม่กลับมา** จากนั้น Download จาก SKTool ได้ตามปกติ
+
+**จะกลับมาใช้โปรแกรมของเราอีก**
+
+```powershell
+Import-Module .\tools\SamkoonHmi.psm1
+$h = Connect-Hmi 192.168.1.100
+Invoke-Hmi $h 'cp /user_data/bak/samkoonhmi_launch.sh /samkoon/ && echo RESTORED'
+$h = Restart-Hmi $h -Wait
 ```
 
 ## ในโฟลเดอร์นี้มีอะไร
