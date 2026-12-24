@@ -18,7 +18,7 @@ Exit codes: 0 passed; 1 failed; 2 not run, nothing on the unit was changed; 3 th
 not be put back as it was (read what the report says before anything else).
 
 .EXAMPLE
-.\tools\Test-HmiApp.ps1 tests\showcase-set-reset.json -Hmi 192.168.3.100
+.\tools\Test-HmiApp.ps1 tests\showcase-set-reset.json -Hmi 192.168.1.100
 .EXAMPLE
 .\tools\Test-HmiApp.ps1 tests\showcase-set-reset.json -DryRun
 Checks the test file and builds, without contacting the unit.

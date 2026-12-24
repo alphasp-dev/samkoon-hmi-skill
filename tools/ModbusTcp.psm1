@@ -2,8 +2,8 @@
 # into a PLC, independently of the HMI. There is deliberately no write function here.
 #
 #   Import-Module .\tools\ModbusTcp.psm1
-#   Read-ModbusTcp -Ip 192.168.3.200 -Port 2000 -Function 3 -Address 40100 -Count 3
-#   Read-SamkoonPlc -Ip 192.168.3.200 -Port 2000 -Name M100 -Count 3
+#   Read-ModbusTcp -Ip 192.168.1.200 -Port 2000 -Function 3 -Address 40100 -Count 3
+#   Read-SamkoonPlc -Ip 192.168.1.200 -Port 2000 -Name M100 -Count 3
 #
 # Addresses are Modbus protocol addresses counted from 0, as Samkoon's tools use them
 # (D0 = 40000, not 40001). Port 502 is the Modbus standard; a Samkoon PLC set up in

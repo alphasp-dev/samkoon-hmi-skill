@@ -893,7 +893,7 @@ HK int plc_option(int argc, char **argv, int *i)
 }
 
 /* Where the data comes from, and the link state: lvl 2 online, 1 connecting, 0 no answer,
- * -1 no PLC (local). brief = the short form for a header ("192.168.3.200:2000"). */
+ * -1 no PLC (local). brief = the short form for a header ("192.168.1.200:2000"). */
 HK void plc_link(char *addr, size_t n, int brief, const char **state, int *lvl)
 {
     if (plc_local) { snprintf(addr, n, brief ? "LOCAL" : "LOCAL MEMORY"); *state = "NO PLC"; *lvl = -1; return; }

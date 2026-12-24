@@ -12,13 +12,13 @@ The folder and the program are read from the boot launcher on the panel (docs/la
 Exit codes: 0 done, 1 the file has a mistake, 2 it could not be done.
 
 .EXAMPLE
-.\tools\Set-HmiGateway.ps1 examples\gateway\gateway.json -Hmi 192.168.3.100
+.\tools\Set-HmiGateway.ps1 examples\gateway\gateway.json -Hmi 192.168.1.100
 .EXAMPLE
-.\tools\Set-HmiGateway.ps1 gateway.json -CaFile my-ca.pem -Hmi 192.168.3.100
+.\tools\Set-HmiGateway.ps1 gateway.json -CaFile my-ca.pem -Hmi 192.168.1.100
 For a broker with TLS and its own CA: copies my-ca.pem beside the settings file first, so that
 "ca": "my-ca.pem" in it can be checked. The CA file holds no secret.
 .EXAMPLE
-.\tools\Set-HmiGateway.ps1 -Remove -Hmi 192.168.3.100
+.\tools\Set-HmiGateway.ps1 -Remove -Hmi 192.168.1.100
 Takes the file away: the gateway says "offline" and stops, the screens go on.
 #>
 param(
@@ -28,7 +28,7 @@ param(
     [switch]$Remove
 )
 $ErrorActionPreference = 'Stop'
-if (-not $Hmi) { Write-Host 'Give the panel''s address: -Hmi 192.168.3.100 (or set SAMKOON_HMI_IP)'; exit 2 }
+if (-not $Hmi) { Write-Host 'Give the panel''s address: -Hmi 192.168.1.100 (or set SAMKOON_HMI_IP)'; exit 2 }
 if (-not $Remove -and -not ($File -and (Test-Path $File -PathType Leaf))) { Write-Host "No such file: $File"; exit 2 }
 if ($CaFile -and -not (Test-Path $CaFile -PathType Leaf)) { Write-Host "No such file: $CaFile"; exit 2 }
 if ($CaFile -and (Split-Path $CaFile -Leaf) -notmatch '^[A-Za-z0-9._-]+$') { Write-Host 'The CA file name may hold letters, digits, dot, dash and underscore only'; exit 2 }

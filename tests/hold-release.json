@@ -3,7 +3,7 @@
   "note": "INCHING writes M101 = 1 while it is held. The PLC must have M101 free. cutPlc needs the HMI and the PLC on the same LAN segment.",
   "source": "examples/showcase/showcase.c",
   "app": "showcase",
-  "plc": { "ip": "192.168.3.200", "port": 2000 },
+  "plc": { "ip": "192.168.1.200", "port": 2000 },
   "watch": { "M100": 0, "M101": 0 },
   "steps": [
     { "do": "expectLog", "match": "modbus tcp: connected", "withinMs": 5000 },

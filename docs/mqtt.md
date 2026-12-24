@@ -16,7 +16,7 @@ PLC  <-- Modbus -->  panel (any kit program + gateway.json)  <-- MQTT -->  broke
 2. Send it to the panel:
 
    ```powershell
-   .\tools\Set-HmiGateway.ps1 gateway.json -Hmi 192.168.3.100
+   .\tools\Set-HmiGateway.ps1 gateway.json -Hmi 192.168.1.100
    ```
 
    The panel checks the file first. A mistake is named with its line and nothing changes; a good
@@ -34,7 +34,7 @@ address wherever a value belongs**:
 
 ```json
 {
-  "broker": { "host": "192.168.3.101", "port": 1883, "username": "", "password": "" },
+  "broker": { "host": "192.168.1.101", "port": 1883, "username": "", "password": "" },
   "status": "factory/line1/status",
   "publish": [
     { "topic": "factory/line1/data", "everyMs": 1000,
@@ -127,10 +127,19 @@ The other half is a web page on the same broker, and an AI can write it from `ga
 message (`{"setpoint":250}` leaves `start` alone), and the range behind an address is the limit of the
 input field. Most of these rules are here because test pages written without them got it wrong:
 
+- **Open the user's own settings file by its path**, `gateway.json` in this folder's root. A search may not
+  show it: some versions of Claude Code list only the first 100 files, and this folder has more.
+  `examples/gateway/gateway.json` is an example for a pump. Four of eight test pages made with such a
+  version took its topics, or made some up, and never showed a value. If there is no file in the root,
+  ask for it.
 - **The settings file must feed the page**: `status`; `"$plc"` in the payload; and every value the page
   shows, those under `subscribe` too, on a topic with `everyMs` of 1000 or less. A topic with `onChange`
   alone is silent while nothing changes, so a page opened later has no values from it until the next
   change: give it `everyMs` as well. If something is missing, tell the user which line to add.
+- **With `gateway.json`, show a number as it comes, and send it the same way.** For `"D7504/10"` the HMI
+  divides before it sends and multiplies what it is sent. One test page divided again and showed 8.4 s
+  for 83.7 s, with nothing else on it to make anybody doubt that. A SKTool project does neither: there
+  the page divides and multiplies (below).
 - **A browser uses another address than the HMI**: MQTT over WebSocket, never port 1883 or 8883. That is
   `wss://<broker>/<path>` on the internet, and `ws://<broker>:<port>` for a broker on your own network
   without TLS, which must have a WebSocket listener. Ask the user for the address if they have not said.
@@ -143,16 +152,20 @@ input field. Most of these rules are here because test pages written without the
   `onclick="…"`. At the top of a plain `<script>`, a name can hide one of the browser's from every script on
   the page: one test page called its address `const URL`, so MQTT.js failed with
   `URL.createObjectURL is not a function` and the page said "connecting" for ever.
-- **Ask for the login when the page opens and keep it nowhere.** Never copy `broker.password` into the
-  page. A random client id for each tab, or two tabs throw each other out. Take the form off the screen
-  when the broker has accepted the login, and bring it back when it refuses: on one test page the login
-  window stayed over the live page, and nothing under it could be pressed.
+- **Write the whole file in one piece, then read it once from the top.** Of eight test pages put together
+  from several edits, two never worked. One had lost its last `</script>`: a browser then runs nothing and
+  reports nothing, and the page said "connecting", the text in its HTML, for ever. The other had its login
+  form hidden from the start, so nobody could log in.
+- **The login form is on the screen when the page opens**, and the login is kept nowhere. Never copy
+  `broker.password` into the page. A random client id for each tab, or two tabs throw each other out.
+  Take the form off the screen when the broker has accepted the login, and bring it back when it refuses:
+  on one test page it stayed over the live page, and nothing under it could be pressed.
 - **Five states, in words, in a wide banner at the top**: online (data within 5 s and `$plc` true);
   the PLC does not answer (`$plc` false, values `null`); the HMI is gone (`offline` on the status
   topic, or no data for 5 s: the broker notices a pulled cable late, so silence counts); the broker is
-  out of reach or refused the login (say which, and stop trying after a refused login); logged in and
-  no data yet (below). Every state the code can return needs its own text: a state without one stops
-  the page.
+  out of reach (in those words: "connecting" alone tells nobody that) or refused the login (say so, and
+  stop trying); logged in and no data yet (below). Every state the code can return needs its own text: a
+  state without one stops the page.
 - **Unknown is not off and not 0.** In every state but online: `----` for the numbers, lamps that look
   different from "off", the mode "unknown", the command buttons locked, the message about the last
   command gone. When the HMI or the broker is gone no message arrives that would change the values, so
@@ -161,10 +174,21 @@ input field. Most of these rules are here because test pages written without the
   message as unknown too: one test page asked for `Y0` and drew every lamp as off, under a banner that
   said online. A chart or a list of past cycles may stay, with a line that says it is old, and takes in
   only what arrives while online.
-- **Ask before sending**, with the old and the new value: a phone in a pocket presses buttons.
+- **Ask before sending**, with the old and the new value: a phone in a pocket presses buttons. Ask in a
+  `<dialog>` of the page's own, not with the browser's `confirm()`: while that box is open, the page's
+  timers and messages stand still. When the person says yes, look at the state again: if the page is not
+  online any more, send nothing and say so beside the button. Of 34 test pages that used `confirm()`, 19
+  sent nothing when the answer took 7 s, because their data looked old by then, and 18 of those did not
+  say so. The other 15 sent, even with the PLC gone meanwhile.
+- **No push-and-hold button**, such as a jog, for either kind of HMI: if the link drops while it is held,
+  the release never arrives and the machine goes on moving. If the user asks for one, tell them so:
+  jogging belongs on the HMI or at the machine.
 - **Commands at QoS 0, not retained, with `queueQoSZero: false`, and only while online.** At QoS 1
   MQTT.js keeps a press made while the link was dying and sends it when the same client connects again,
   however long that takes: in the tests 2 to 3 s after the network came back.
+- **Subscribe once.** After a reconnect MQTT.js subscribes again by itself, and it answers a second
+  `subscribe()` for the same topic with an empty list. One test page took that for "this login has no
+  rights" and stayed there, with the machine running, until it was loaded again.
 - **"Done" only when the value read back is the one sent.** Until then "waiting for the PLC", and
   after 5 s "the PLC did not confirm", beside the button that was pressed and as hard to miss as the
   banner: on several test pages it was one line of small text at the end of the page. Then the next
@@ -175,14 +199,14 @@ input field. Most of these rules are here because test pages written without the
   the banner says "no data yet", and the page tells the user to check the topic, letter by letter, and
   the login's rights, because Mosquitto does not (the table above). Look at `offline` first: the broker
   keeps it (retained), so a page opened after it was sent gets it at once and must say that the HMI is
-  gone.
+  gone, not that it waits for data.
 - **Everything fits a phone 390 px wide** without scrolling sideways, and the screen can be read by
   the people at the machine: their language, what a value is and not its register name, and "HMI" for
   the panel (in Thai จอ HMI, not แผงควบคุม, which is the electrical cabinet).
 
 **An HMI that runs a SKTool project** has its own MQTT, with no `$plc` and no status topic, and when its
-PLC is gone it goes on sending as before, every value `false` or 0. So the project has to send two things
-right:
+PLC is gone it goes on sending as before, every value `false` or 0. So the project has to send three
+things right:
 
 - **The bit that says the PLC answers**, ON when it does (SKTool's manual: LB60107 for COM1, LB60108 for
   COM2, LB60186 for COM3, LB60165 for Ethernet). Take the one for the port the PLC is on, because a COM
@@ -192,29 +216,42 @@ right:
   PLC's cable once and watch the bit.
 - **Every second**: Send mode Automatic, Period 1 second. With a period of 5 s or more, or only on
   change, a healthy HMI is silent for longer than the rule above allows and the page says it is gone.
+- **Every value a command can change**, in the same message, such as `d7500` and `m100`: without it the page
+  cannot tell whether the PLC took the command.
 
 There is no `gateway.json` to read either, so the user has to give: the topic the values come on and one
 real message copied from it, what each name in it is and its unit, and the topic for commands with every
 command, all its values and its range. Told only `{"m100":false}`, three of nine test pages could switch to
 Manual and never back to AUTO; told `true` as well, none had that fault. Ask for what is missing.
 
+**SKTool sends and takes the PLC's own numbers, so a command is in the unit of the value that comes back
+under its name.** `d7500` comes as 170 for 17 s: show 17, and send 50 for 5 s. Told "`{"d7500":50}`, 1 to 60
+seconds", six of 20 test pages sent 5 for 5 s, which sets the machine to half a second. If the user has
+not said what the example number means ("50 is 5 seconds"), work it out from the unit of the value.
+
 A short drop that the network repairs by itself can still deliver a press some seconds late, on any
 page: what must never start late is the PLC program's job.
 
 Use the page yourself first: log in, compare every lamp and number with the machine, send one command.
 Then cause the faults, because a page that looks right with live data says nothing about them: the PLC's
-cable out, and in again (no 0 in the chart); the HMI off, and the page loaded again while it is off; a
-topic with one letter wrong; the PC's network off, a command pressed at once, and the network on again
-only after the page says the broker is out of reach (nothing may reach the PLC); a wrong password; a
-second tab; a number outside the range; a phone. Tell the user which of these you did and which are left
-for them.
+cable out, and in again (no 0 in the chart); the HMI off, and half a minute later the page loaded again
+while it is still off; a topic with one letter wrong; the router's internet cable out, a command pressed at
+once, and the cable in again only after the page says the broker is out of reach (nothing may reach the
+PLC, and the page must show the machine again by itself); a question answered only after 10 s, once as it
+is and once with the PLC's cable pulled meanwhile (then nothing may be sent); a wrong password; a second
+tab; a number outside the range; a phone. With a broker on your own network, pull the cable of the PC it
+runs on instead of the router's, with the page open on another device.
+Switching off the PC's own WiFi often tests nothing: many pages lock their buttons as soon as the browser
+is offline, which is right, and then there is nothing to press. Tell the user which of these you did and
+which are left for them.
 
 Keep the browser's console open meanwhile (F12). A line that starts with `Uncaught` is an error that
 stopped the page. Two test pages hung on "connecting" with nothing else to see: the one above, and one
 whose banner had no text for a state. Ask the user for that line and the `at …` lines under it. With them,
 the smallest model repaired these pages in 9 of 9 new chats by changing one to three lines; told only that
-the page hangs, in 5 of 9, and the other four rewrote 23 to 48 lines and it still hung. A red line about a
-WebSocket that cannot connect is normal while the broker is away.
+the page hangs, in 5 of 9, and the other four rewrote 23 to 48 lines and it still hung. If the page hangs and
+there is no such line, look for the last `</script>` at the end of the file. A red line about a WebSocket
+that cannot connect is normal while the broker is away.
 
 ## For the program
 
@@ -317,19 +354,37 @@ Singapore; the program's memory 7.9 MB without TLS and 8.3 MB with it.
 Dashboards, 2026-12-23: 58 pages, each written in this folder by one of three Claude models from a
 prompt of three to six lines, 27 from `gateway.json` and 31 for a SKTool project from an example of its
 message, and each run against a simulated HMI. Two never connected. The other 56 showed the machine as
-unknown with the PLC, the HMI or the broker gone, asked before sending, sent nothing late and refused a
-number outside the range. Six of these had another fault: one hung when no data had ever arrived, one
-refused every command after an unconfirmed one, two drew the false 0 in the chart, one never lit a lamp
-and one kept its login window over the page. All of it is described above.
+unknown with the PLC, the HMI or the broker gone, and the 55 of them whose buttons could be pressed asked
+before sending, sent nothing late and refused a number outside the range. (The network cut in these tests
+ends the connection for good; the short drop described above was not tried.) Twelve had another fault: three, opened while the HMI was off, said
+only that they waited for data; one hung when no data had ever arrived; one refused every command after
+an unconfirmed one; two drew the false 0 in the chart; one never lit a lamp; one kept its login window
+over the page, so its buttons could not be tried; and three could not go back to AUTO. All of it is
+described above.
 
-**All eight faulty pages came from the smallest of the three models**, which wrote 39 of the 58; the 19
-from the two larger ones had none. A rule was added after each fault, and the smallest model then found
-another way to go wrong. So write the page with a larger model if the account has one, and use the page
-yourself before trusting it.
+**All fourteen faulty pages came from the smallest of the three models**, which wrote 39 of the 58; the 19
+from the two larger ones had none. So write the page with a larger model if the account has one, and use
+the page yourself before trusting it.
 
-Nine earlier pages, from the first wording, are not counted: four sent without asking and one kept old
-numbers. Five more pages, for a pump and from a settings file with gaps, all named the missing lines and
-waited for the pump's output instead of the start bit. Three pages also ran against a broker on the
-internet. Not tried: a real panel behind such a page, a real phone, or an AI other than Claude.
+The same again on 2026-12-24, 18 more pages from the same prompts: the 8 by the two larger models had
+nothing wrong, and 7 of the 10 by the smallest. Of its other three, two never showed a value and one stayed
+away after a lost connection. The rules about the user's own settings file, about subscribing once and
+about writing the file in one piece were added after that, and the one about the unit of a SKTool command
+was made clearer. With them 50 new pages, 40 of them by the smallest model, passed all of that.
+
+Then the question "send this?" was answered after 7 s instead of at once, and all 34 pages that asked
+with `confirm()` failed: 19 sent nothing, 18 of them without a word, and 15 sent, also when the PLC had gone
+meanwhile. The other 16 asked in a window of their own and were right. The rule about `<dialog>` comes
+from that; the ones about push-and-hold and about the values a command can change come from a review. 20 more
+pages were written with all of them, and all 20 ask in a `<dialog>`. The 12 that were checked, all by the
+smallest model, had nothing wrong.
+
+All of these pages show the same machine, a traffic light: another machine may bring another fault.
+
+Nine earlier pages, from the first wording, are not counted: four sent without asking, one kept old
+numbers, one was too wide for a phone and one gave no hint when no data came. Five more pages, for a pump
+and from a settings file with gaps, all named the missing lines and waited for the pump's output instead
+of the start bit. Three pages also ran against a broker on the internet. Not tried: a real panel behind
+such a page, a real phone, or an AI other than Claude.
 
 Not tested: 24 hours, with or without TLS.

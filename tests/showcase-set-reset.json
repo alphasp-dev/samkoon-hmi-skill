@@ -1,11 +1,11 @@
 {
   "name": "showcase: SET and RESET drive M100, its lamp and Y0",
-  "note": "Bench: a Samkoon FAs PLC at 192.168.3.200:2000 running Y0 = M100. Layout from examples/showcase/screen_controls.h, CONTROLS tab (the tab the program starts on).",
+  "note": "Bench: a Samkoon FAs PLC at 192.168.1.200:2000 running Y0 = M100. Layout from examples/showcase/screen_controls.h, CONTROLS tab (the tab the program starts on).",
   "source": "examples/showcase/showcase.c",
   "app": "showcase",
   "ready": "showcase: ready",
   "readyTimeoutSec": 20,
-  "plc": { "ip": "192.168.3.200", "port": 2000, "unit": 1 },
+  "plc": { "ip": "192.168.1.200", "port": 2000, "unit": 1 },
   "watch": { "M100": 0, "M101": null, "M102": null, "D100": null, "D102": null },
   "steps": [
     { "do": "expectLog", "match": "modbus tcp: connected", "withinMs": 5000, "note": "the link is up" },

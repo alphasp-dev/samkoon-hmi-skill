@@ -36,7 +36,7 @@ Every kit app takes these options (from `PLC_USAGE`):
 ```
 
 - **TCP port: 502 is the Modbus standard, but a Samkoon FAs PLC set up as a TCP slave in
-  SamSoar2022 answered on 2000**, with 502 closed. Give the port: `--tcp 192.168.3.200:2000`.
+  SamSoar2022 answered on 2000**, with 502 closed. Give the port: `--tcp 192.168.1.200:2000`.
   The unit ID is `--station` (default 1).
 - **RTU**: `ttyS1`–`ttyS3` are the COM ports; `ttyS0` is the console, never a PLC. Which
   `ttyS` is which COM on the back panel is not mapped yet: `--probe` asks all of them.
@@ -167,9 +167,9 @@ program wrote, independently of the HMI:
 
 ```powershell
 Import-Module .\tools\ModbusTcp.psm1
-Read-SamkoonPlc -Ip 192.168.3.200 -Port 2000 -Name M100 -Count 3   # M100..M102
-Read-SamkoonPlc -Ip 192.168.3.200 -Port 2000 -Name Y0 -Count 8     # Y0..Y7 (Y names are octal)
-Read-ModbusTcp -Ip 192.168.3.200 -Port 2000 -Function 3 -Address 40100 -Count 3
+Read-SamkoonPlc -Ip 192.168.1.200 -Port 2000 -Name M100 -Count 3   # M100..M102
+Read-SamkoonPlc -Ip 192.168.1.200 -Port 2000 -Name Y0 -Count 8     # Y0..Y7 (Y names are octal)
+Read-ModbusTcp -Ip 192.168.1.200 -Port 2000 -Function 3 -Address 40100 -Count 3
 ```
 
 It has no write function on purpose.

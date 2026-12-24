@@ -1,7 +1,7 @@
 # SamkoonHmi.psm1 - work with a Samkoon HMI over its telnet root shell from Windows PowerShell.
 #
 #   Import-Module .\tools\SamkoonHmi.psm1
-#   $h = Connect-Hmi 192.168.3.100              # or set $env:SAMKOON_HMI_IP and leave it out
+#   $h = Connect-Hmi 192.168.1.100              # or set $env:SAMKOON_HMI_IP and leave it out
 #   Invoke-Hmi $h 'uname -a'
 #   Push-HmiFile $h .\examples\showcase\showcase /samkoon/custom/showcase.new -Executable
 #   Save-HmiFile $h /user_data/bak/samkoon.tar .\backup\samkoon.tar

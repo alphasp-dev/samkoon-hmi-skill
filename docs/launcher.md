@@ -19,7 +19,7 @@ the top:
 
 ```sh
 APP=showcase                          # a static binary in APP_DIR
-ARGS="--tcp 192.168.3.200:2000"       # its options
+ARGS="--tcp 192.168.1.200:2000"       # its options
 APP_DIR=/samkoon/custom
 LOG=/tmp/$APP.log                     # in RAM; emptied at a restart once it passes 1 MB
 ALIVE=/tmp/$APP.alive                 # the program's sign of life, in RAM
@@ -92,7 +92,7 @@ before you push it.
 
 ```powershell
 Import-Module .\tools\SamkoonHmi.psm1
-$h = Connect-Hmi 192.168.3.100
+$h = Connect-Hmi 192.168.1.100
 
 # the program first
 Invoke-Hmi $h 'mkdir -p /samkoon/custom'

@@ -7,9 +7,35 @@ The same steps the skill takes, in Windows PowerShell 5.1 from this folder. You 
 (its ARM compiler builds the programs; `build.ps1` finds it in `C:\Program Files (x86)\SKTOOL7.1`,
 or pass `-SkTool` / set `SKTOOL_DIR`) and the HMI's IP address.
 
+## The addresses
+
+Every example in this kit uses the factory addresses. They can be changed. Put yours in the commands
+(`Connect-Hmi`, `-Hmi`, `--tcp`), in the launcher's `ARGS` and in `plc` of the test file.
+
+| Device | From the factory | Changed in |
+|---|---|---|
+| HMI | `192.168.1.100` | the panel itself, or SKTool |
+| Samkoon PLC (FAT, FAs, HAs) | `192.168.1.200`, port 2000 | SamSoar2022: Config → Project Setting → Communication → Net |
+
+The PC needs a free address on the same network, such as `192.168.1.10` with mask `255.255.255.0`. Then
+`ping 192.168.1.100` answers. Two devices must not share an address, so with several panels on one LAN,
+change all but one.
+
+To change the HMI's address:
+
+- **On the panel**: DIP switches 1 and 3 on, power off and on. The panel opens its parameter page: enter
+  the new address, then both switches off, and power off and on again.
+- **In SKTool**: double-click the Link under Ethernet, tick **HMI IP**, enter the address, download, power
+  off and on.
+
+If the panel already boots a program of yours, go back to the SKTool project first ([launcher.md](launcher.md)
+→ Revert): the download does not go through before that, and the DIP switches have not been tried.
+
+## Identify, back up, run
+
 ```powershell
 Import-Module .\tools\SamkoonHmi.psm1
-$h = Connect-Hmi 192.168.3.100            # your HMI's address
+$h = Connect-Hmi 192.168.1.100            # your HMI's address
 
 # 1. Identify the unit
 Push-HmiFile $h .\tools\probe.sh /tmp/probe.sh

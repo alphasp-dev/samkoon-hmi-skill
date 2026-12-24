@@ -12,7 +12,7 @@
  * --sim-plc runs that rung in a simulated PLC.
  *
  *   build:  .\build.ps1 examples\showcase\showcase.c
- *   run:    ./showcase --tcp 192.168.3.200:2000       (or --port /dev/ttyS1 --baud 9600, --sim-plc, --local)
+ *   run:    ./showcase --tcp 192.168.1.200:2000       (or --port /dev/ttyS1 --baud 9600, --sim-plc, --local)
  */
 #define HK_SARABUN                 /* every text() in Sarabun, Thai included (kit/hk_font.h) */
 #include "../../kit/hk.h"

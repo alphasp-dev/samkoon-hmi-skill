@@ -2,7 +2,7 @@
 // within some seconds. All the rules: docs/mqtt.md
 {
   "broker": {
-    "host": "192.168.3.101",          // name or address
+    "host": "192.168.1.101",          // name or address
     "port": 1883,                     // 8883 for TLS; left out, it follows "tls"
     "tls": false,                     // true = encrypted, the broker checked (docs/mqtt.md, "TLS")
     "clientId": "",                   // empty = made from the panel's network address

@@ -4,7 +4,7 @@
   "source": "examples/datalog/datalog.c",
   "app": "datalog",
   "ready": "datalog: ready",
-  "plc": { "ip": "192.168.3.200", "port": 2000 },
+  "plc": { "ip": "192.168.1.200", "port": 2000 },
   "watch": { "D100": null },
   "steps": [
     { "do": "expectLog", "match": "modbus tcp: connected", "withinMs": 5000 },

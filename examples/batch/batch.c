@@ -9,7 +9,7 @@
  * It writes D102, D510..D515 (a recipe) and D500, nothing else.
  *
  *   build:  .\build.ps1 examples\batch\batch.c
- *   run:    ./batch --tcp 192.168.3.200:2000
+ *   run:    ./batch --tcp 192.168.1.200:2000
  */
 #define HK_SARABUN
 #include "../../kit/hk.h"

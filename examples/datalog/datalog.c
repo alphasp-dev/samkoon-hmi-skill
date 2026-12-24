@@ -8,7 +8,7 @@
  * The stick must be FAT32 (docs/usb.md).
  *
  *   build:  .\build.ps1 examples\datalog\datalog.c
- *   run:    ./datalog --tcp 192.168.3.200:2000
+ *   run:    ./datalog --tcp 192.168.1.200:2000
  */
 #define HK_SARABUN
 #include "../../kit/hk.h"

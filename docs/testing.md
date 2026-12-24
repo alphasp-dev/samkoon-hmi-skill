@@ -10,7 +10,7 @@ calibration need a finger ([touch.md](touch.md)).
 ```powershell
 Import-Module .\tools\SamkoonHmi.psm1
 Import-Module .\tools\ModbusTcp.psm1
-$h = Connect-Hmi 192.168.3.100            # or set $env:SAMKOON_HMI_IP
+$h = Connect-Hmi 192.168.1.100            # or set $env:SAMKOON_HMI_IP
 ```
 
 | Command | Does |
@@ -49,8 +49,8 @@ Invoke-Hmi $h 'tail -4 /tmp/showcase.log'
 Get-HmiScreen $h .\after-set.png
 
 # 4. what the PLC holds, read from the PC
-Read-SamkoonPlc -Ip 192.168.3.200 -Port 2000 -Name M100       # 1
-Read-SamkoonPlc -Ip 192.168.3.200 -Port 2000 -Name Y0         # 1, if the PLC runs Y0 = M100
+Read-SamkoonPlc -Ip 192.168.1.200 -Port 2000 -Name M100       # 1
+Read-SamkoonPlc -Ip 192.168.1.200 -Port 2000 -Name Y0         # 1, if the PLC runs Y0 = M100
 ```
 
 `--tap X Y`, `--hold X Y MS` (a long press) and `--drag X1 Y1 X2 Y2` take screen pixels, run the unit's calibration backwards and write raw
@@ -80,11 +80,11 @@ To see what a screen does when the PLC stops answering, without touching the PLC
 
 ```sh
 arp -n                                          # note the PLC's entry
-arp -s 192.168.3.200 02:00:00:00:00:99          # silent
-arp -d 192.168.3.200                            # back: the unit asks for the address again
+arp -s 192.168.1.200 02:00:00:00:00:99          # silent
+arp -d 192.168.1.200                            # back: the unit asks for the address again
 ```
 
-Start `(sleep 60; arp -d 192.168.3.200) &` first, so that a lost telnet session cannot leave it
+Start `(sleep 60; arp -d 192.168.1.200) &` first, so that a lost telnet session cannot leave it
 silent. To time the screen, hash a few rows of `/dev/fb0` in a loop (`dd if=/dev/fb0 bs=4096
 skip=ROW count=N | md5sum`) with `/proc/uptime`, and print only changes.
 
@@ -107,7 +107,7 @@ unit did not answer on the network again after `up`, and only a restart brought 
 and answers PASS or FAIL. It is how Claude checks its own work on a program.
 
 ```powershell
-.\tools\Test-HmiApp.ps1 tests\showcase-set-reset.json -Hmi 192.168.3.100
+.\tools\Test-HmiApp.ps1 tests\showcase-set-reset.json -Hmi 192.168.1.100
 .\tools\Test-HmiApp.ps1 tests\showcase-set-reset.json -DryRun                # the file and the build only
 ```
 
@@ -150,7 +150,7 @@ program of its own, so a test can tap a program that is broken or is not a kit a
   "name": "showcase: SET and RESET drive M100, its lamp and Y0",
   "source": "examples/showcase/showcase.c",
   "app": "showcase",
-  "plc": { "ip": "192.168.3.200", "port": 2000, "unit": 1 },
+  "plc": { "ip": "192.168.1.200", "port": 2000, "unit": 1 },
   "watch": { "M100": 0, "D100": null },
   "steps": [
     { "do": "tap", "x": 139, "y": 148, "note": "SET" },

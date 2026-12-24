@@ -8,6 +8,12 @@ description: Run custom C programs on a Samkoon HMI (SigmaStar SSC020A units suc
 The README and `docs/` explain how the units work; read the page for the part you are changing.
 This skill is the order of work and the rules that keep a unit safe.
 
+**The pages**, one subject each. Open the one the task needs, not all of them:
+
+- the screen: [graphics](../../../docs/graphics.md), [3d](../../../docs/3d.md), [touch](../../../docs/touch.md), [panel](../../../docs/panel.md)
+- the machine's data: [modbus](../../../docs/modbus.md), [mqtt](../../../docs/mqtt.md), [recipes](../../../docs/recipes.md), [alarms](../../../docs/alarms.md), [trends](../../../docs/trends.md), [usb](../../../docs/usb.md)
+- the unit: [quick-start](../../../docs/quick-start.md), [architecture](../../../docs/architecture.md), [toolchain](../../../docs/toolchain.md), [launcher](../../../docs/launcher.md), [vnc](../../../docs/vnc.md), [testing](../../../docs/testing.md)
+
 ## The warranty, before anything else
 
 **The HMI's warranty ends the moment this technique is used on it**, even once, and going back to
@@ -47,8 +53,9 @@ for the rest of the conversation for that unit; you need not repeat the question
 - **A push-and-hold button uses `hold_bit()`**, never two `put_value()` calls, and its address goes
   in `plc_momentary()` when nothing else writes it ([docs/modbus.md](../../../docs/modbus.md)).
 - **A web dashboard, from `gateway.json` or for an HMI that runs a SKTool project, follows the rules in
-  [docs/mqtt.md](../../../docs/mqtt.md) → A dashboard for it**, not your memory. Say at the end which of its
-  faults you caused and which are left.
+  [docs/mqtt.md](../../../docs/mqtt.md) → A dashboard for it**, not your memory. The user's `gateway.json` is
+  in the root and a file search may not show it: open it by that path, never the pump example in
+  `examples/`. Say at the end which of its faults you caused and which are left.
 - **Recipes, alarms and trends come from the kit** ([recipes.md](../../../docs/recipes.md),
   [alarms.md](../../../docs/alarms.md), [trends.md](../../../docs/trends.md)): copy `examples/batch` and change
   its tables, do not write them again. Three things to settle with the user: the PLC's program starts a
@@ -68,6 +75,11 @@ for the rest of the conversation for that unit; you need not repeat the question
   upload or share them.
 
 ## The order of work
+
+**Addresses.** The examples use the factory ones: HMI `192.168.1.100`, Samkoon PLC `192.168.1.200` port 2000.
+Both can be changed, so ask the user for theirs, and put them in every command, in the launcher's `ARGS` and
+in the test file. If nothing answers, check that the PC is on the same network before anything else. The user
+changes the HMI's address, not you ([docs/quick-start.md](../../../docs/quick-start.md) → The addresses).
 
 Every PowerShell call starts a new session, so import the modules and connect each time:
 

@@ -9,7 +9,7 @@
  * HK_TLS builds it with TLS, so "tls": true in gateway.json works (docs/mqtt.md, "TLS").
  *
  *   build:  .\build.ps1 examples\gateway\gateway.c
- *   run:    ./gateway --tcp 192.168.3.200:2000        with gateway.json beside it
+ *   run:    ./gateway --tcp 192.168.1.200:2000        with gateway.json beside it
  */
 #define HK_TLS
 #define HK_SARABUN

@@ -4,7 +4,7 @@
  *
  *   build:  .\build.ps1 examples\minimal\minimal.c
  *   run:    ./minimal --local                     (no PLC: the lamp toggles in local memory)
- *           ./minimal --tcp 192.168.3.200:2000    (a Samkoon PLC over Modbus TCP)
+ *           ./minimal --tcp 192.168.1.200:2000    (a Samkoon PLC over Modbus TCP)
  *
  * Writes M100 only.
  */

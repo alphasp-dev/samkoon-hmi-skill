@@ -12,7 +12,7 @@
 #
 # Set these lines for your program:
 APP=showcase                          # a static binary in APP_DIR
-ARGS="--tcp 192.168.3.200:2000"       # its options (./APP --help lists them)
+ARGS="--tcp 192.168.1.200:2000"       # its options (./APP --help lists them)
 APP_DIR=/samkoon/custom
 LOG=/tmp/$APP.log                     # in RAM; emptied at a restart once it passes 1 MB
 ALIVE=/tmp/$APP.alive                 # the program's sign of life, in RAM
